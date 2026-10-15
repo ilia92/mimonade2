@@ -1,0 +1,170 @@
+# mimonade2
+
+Mining rig **monitor, manager and auto-healer** for small GPU farms (HiveOS rigs + Tasmota smart plugs).
+It consolidates two older tools, *mimonade* (Prometheus exporter) and *hash_manager* (Telegram bot, REST API,
+restarts and schedules), into one service, and adds escalation-based auto-recovery.
+
+* **Zero dependencies.** Pure Python standard library (3.10+). No pip, no venv, no database server.
+  State lives in one local file (Python's built-in `sqlite3`). PyYAML is used for the config if present,
+  otherwise use a JSON config.
+* **Local first.** Hashrate comes from the miner APIs on the LAN, power from the plugs, and restarts go
+  over SSH or the plug. HiveOS is optional (see [Hive outages](#what-happens-when-hiveos-is-down)).
+* **One web server.** It serves `/metrics`, the REST API, a status page and the old API paths.
+
+## Features
+
+| Area | What you get |
+|---|---|
+| Monitoring | Miner APIs: SRBMiner, lolMiner, TeamRedMiner, Rigel, BzMiner (auto-detected). Per-GPU hashrate, temperature, fan and power; shares; pool. Plug power, voltage, current and energy. Ping. Optional HiveOS fallback. |
+| Health | Conditions: `ok`, `degraded`, `miner_down`, `hung`, `no_power`, `relay_off`, `off_intended`, `booting`, `unknown`. Debounced, with power-aware diagnosis. |
+| Auto-heal (L1) | A per-condition ladder, least invasive first: miner restart, then **hard power cycle**, then soft reboot as fallback. Each step has a per-rig daily budget (default 3 miner restarts / **1 soft / 3 hard**), recovery windows, cooldowns and `off`/`dry_run`/`on` modes. |
+| AI (L2) | Optional LLM agent (Anthropic API or any OpenAI-compatible endpoint). It investigates with tools and can act, using the **same guards and budget** as L1. |
+| You (L3) | Telegram escalation with buttons: power cycle, soft reboot, mute, ack. Repeated until acknowledged (configurable). |
+| Safety | No restarts during fleet-wide events (network, power or pool outage). Protected rigs. Intent tracking (a stopped rig is never "healed"). Rigs not running at first start are treated as *stopped on purpose*. "Plug unreachable" guard on stop. |
+| Control | REST API, Telegram bot (allow-listed chats only), CLI, status page. Schedules with `HH:MM`/`sunrise±N`/`sunset±N`, once or on weekdays. |
+| Economics | Coin, pool and wallet discovered from the miners. Pool payouts (HeroMiners), CoinGecko prices, electricity cost from plug power, profit, uptime and efficiency per rig. |
+| Grafana | Three new dashboards (fleet, rig detail, economics) plus the legacy metric names for existing dashboards. |
+| Ops | systemd `Type=notify` with watchdog, SIGHUP reload, daily Telegram digest, JSON export of all state. |
+
+## Escalation: how a problem is handled
+
+```
+problem seen ──► debounce (N polls and T minutes) ──► mass event / pool outage? ──► pause, page owner (L3)
+                                              │
+                                              ▼
+               L1 ladder for the condition (skips steps with no channel or no budget left)
+                 miner_down: miner_restart ─► power_cycle ─► soft_reboot
+                 hung / degraded(≥30% for 30 min): power_cycle ─► soft_reboot
+                 no_power: power_cycle (once)   relay_off: power_on
+               wait for the recovery window after each step
+                                              │ still broken
+                                              ▼
+               L2 AI (if configured): investigate, maybe one guarded action
+                                              │ still broken
+                                              ▼
+               L3 Telegram: diagnosis + what was tried + buttons
+```
+
+Small degradations (5–30 % below target) only notify; they never cause a restart.
+
+## What happens when HiveOS is down?
+
+Nothing important. mimonade2 reads hashrate from the miners on the LAN and power from the plugs, and it
+restarts rigs over SSH or the plug. A Hive outage shows up as `mimonade2_hive_up 0` plus one notice.
+It **never** marks rigs down. You only lose the Hive hashrate fallback and the Hive command channel.
+The old exporter reported every rig as down when Hive was unreachable.
+
+## Install
+
+```bash
+git clone <repo-url> && cd mimonade2
+sudo ./deploy/install.sh                  # runs as system user "mimonade2"
+# or, to use an existing user's SSH keys for rig access:
+sudo ./deploy/install.sh --user someuser
+sudoedit /etc/mimonade2/config.yaml       # see config.example.yaml
+sudoedit /etc/mimonade2/mimonade2.env     # secrets: MIMONADE2_HIVE_TOKEN=..., MIMONADE2_TELEGRAM_TOKEN=...
+sudo systemctl enable --now mimonade2
+```
+
+Try it without installing:
+
+```bash
+python3 -m mimonade2 --config ./config.yaml check-config
+python3 -m mimonade2 --config ./config.yaml serve
+```
+
+### Migrating from mimonade + hash_manager
+
+```bash
+python3 -m mimonade2 import-legacy --mimonade-dir /path/to/mimonade \
+    --hash-manager-dir /path/to/hash_manager2 --out config.yaml --env-out mimonade2.env
+```
+
+This merges both `workers.txt` files and both `.conf` files. Secrets go to the env file (mode 600), and
+`--exclude` becomes `autoheal: false`. Targets default to `auto`, a median learned over 3 days. Use
+`--keep-targets` to convert the old MH values instead.
+
+Suggested cut-over:
+1. Run mimonade2 on another port (e.g. 9095) with `autoheal.mode: dry_run` and `telegram.enabled: false`.
+   Compare its `/metrics` with the old exporter.
+2. Stop the old exporter and switch mimonade2 to port 9091. Prometheus and the old dashboards keep working
+   through the legacy metrics.
+3. Stop the old bot and API. Enable `telegram` in mimonade2 (same bot token; only one process can poll it).
+   Point the Grafana JSON datasource used by the start/stop buttons at port 9091. The old paths
+   (`/rigstart?rig=X`, …) work unchanged; send the token as `X-API-Token`.
+4. Review the dry-run decisions in Telegram and `/status` for a few days, then set `autoheal.mode: on`
+   (Telegram `/autoheal on`).
+
+## API
+
+Write calls need the token (`Authorization: Bearer …` or `X-API-Token: …`). Reads are open unless
+`read_requires_token` is set.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/metrics` | Prometheus |
+| GET | `/status` | status page |
+| GET | `/healthz` | service health (503 if polling stalls) |
+| GET | `/api/v1/status` | everything: fleet, rigs, incidents, economics |
+| GET | `/api/v1/rigs[/NAME][/history?hours=24]` | rig state / samples |
+| POST | `/api/v1/rigs/{NAME\|all}/actions/{start\|stop\|power_cycle\|soft_reboot\|miner_restart\|power_on\|power_off\|shutdown\|reset_energy}` | actions |
+| POST/DELETE | `/api/v1/rigs/NAME/mute` (`{"minutes":240}`) | mute alerts + auto-heal |
+| POST | `/api/v1/rigs/NAME/ack` | acknowledge an escalation |
+| GET/POST | `/api/v1/autoheal` (`{"mode":"on"}`) | mode |
+| GET/POST/DELETE | `/api/v1/schedules[/ID\|all]` (`{"action":"stop","at":"sunset-15","rigs":["all"],"days":"mon,tue","once":false}`) | schedules |
+| GET | `/api/v1/events`, `/api/v1/actions`, `/api/v1/incidents`, `/api/v1/budget`, `/api/v1/economics` | history |
+| POST | `/api/v1/poll`, `/api/v1/config/reload`, `/api/v1/custom/NAME` | maintenance |
+
+Legacy paths with the same response shape (`{ok,code,stdout,stderr,argv}`):
+`/rigstart /rigstop /rigres /softres` (GET/POST, `?rig=a&rig=b`, `?rigs=a,b` or `{"rigs":[…]}`),
+`/action/<verb>`, `/schedule/create|list|rm`, `/health`, `/test`.
+`/passthrough` was removed because it allowed arbitrary commands.
+
+## Telegram
+
+`/status /pinger /full /cache /recheck /rigstart /rigstop /rigres /softres /minerres /setzero /schedule
+/mute /unmute /ack /autoheal /budget /power /profit /events /custom /help`. Commands from chats not in
+`telegram.chat_ids` are ignored. Actions on several rigs ask for confirmation.
+
+## CLI
+
+```bash
+python3 -m mimonade2 status | pinger [rigs] | full [rigs] | recheck | cache | budget | events
+python3 -m mimonade2 rigstart|rigstop|rigres|softres|minerres|setzero RIG… (or all)
+python3 -m mimonade2 autoheal [off|dry_run|on]
+python3 -m mimonade2 schedule stop sunset-10 all --days mon,tue,wed --repeat
+```
+
+## Metrics
+
+New metrics use the `mimonade2_` prefix: per rig `rig_hashrate_hs`, `rig_target_hashrate_hs`,
+`rig_condition{condition}`, `rig_condition_code`, `rig_power_watts`, `rig_voltage_volts`,
+`rig_current_amps`, `rig_energy_kwh_total`, `rig_relay_on`, `restart_budget_remaining`,
+`rig_profit_per_day`, `rig_uptime_ratio`; per GPU `gpu_temp_celsius`, `gpu_hashrate_hs`, `gpu_power_watts`;
+`actions_total`, `coin_price`, `pool_*` and `hive_up`. With `legacy_metrics: true`, the old
+`<rig>{rigs="hash"}`, `sonoff_<rig>{sonoffs=…}` and `issue_<rig>{issues="is_issue"}` series are exported too.
+
+Dashboards live in `grafana/`. Import them and pick your Prometheus datasource. To change them, edit
+`tools/gen_dashboards.py` and regenerate.
+
+## Notes on hard restarts
+
+A power cycle only brings a rig back if its BIOS is set to **power on after AC loss**. Check that on
+every rig. Also consider Tasmota `PowerOnState 1` (relay ON after a mains outage). Otherwise rigs stay
+off after a power cut, which mimonade2 then reports as `relay_off` and switches back on.
+
+## Development
+
+```bash
+python3 -m unittest discover -s tests -t .     # 35 tests, fake plugs/miners/LLM; no network
+python3 tools/gen_dashboards.py
+git config core.hooksPath .githooks            # pre-commit secret/PII guard
+python3 tools/pii_guard.py --init-from /etc/mimonade2/config.yaml   # local deny-list (git-ignored)
+```
+
+Never commit real configuration: rig names, IPs, wallets, tokens and chat IDs belong only in
+`/etc/mimonade2/`.
+
+## License
+
+MIT

@@ -1,0 +1,210 @@
+"""End-to-end tests of polling, classification and the L1 ladder against fake devices."""
+
+import os
+import sys
+import time
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+from mimonade2 import config  # noqa: E402
+from mimonade2.app import App  # noqa: E402
+from tests.fakes import FakePlug, FakeSRB  # noqa: E402
+
+
+def make_app(rigs, **autoheal):
+    ah = {"mode": "on", "debounce_polls": 1, "min_problem_s": 0, "shutdown_wait_s": 0, "power_off_s": 0,
+          "boot_grace_s": 0, "cooldown_s": 0, "wait_after": {"miner_restart": 0, "soft_reboot": 0,
+                                                              "power_cycle": 0, "power_on": 0}}
+    ah.update(autoheal)
+    cfg = config.Config({
+        "storage": {"path": ":memory:"},
+        "poll": {"timeout_s": 2, "ping": False},
+        "hive": {"enabled": False},
+        "economics": {"enabled": False},
+        "autoheal": ah,
+        "rigs": rigs,
+    })
+    assert not cfg.validate(), cfg.validate()
+    return App(cfg)
+
+
+def rig(name, srb, plug, **kw):
+    d = {"name": name, "ip": "127.0.0.1", "miner": "srbminer", "miner_port": srb.port,
+         "target_hash": "780M", "tasmota": {"ip": plug.addr}, "phase": "1"}
+    d.update(kw)
+    return d
+
+
+def wait_for(cond, timeout=10.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        if cond():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+class EngineTest(unittest.TestCase):
+    def setUp(self):
+        self.fakes = []
+
+    def tearDown(self):
+        for f in self.fakes:
+            f.close()
+
+    def dev(self, **kw):
+        srb, plug = FakeSRB(**{k: v for k, v in kw.items() if k in ("hashrate", "pool")}), FakePlug()
+        self.fakes += [srb, plug]
+        return srb, plug
+
+    def test_healthy_rig_no_action(self):
+        srb, plug = self.dev()
+        app = make_app([rig("r1", srb, plug)])
+        for _ in range(3):
+            app.poll_now()
+        self.assertEqual(app.poller.states["r1"].condition, "ok")
+        self.assertEqual(plug.switches, [])
+        self.assertEqual(app.engine.summary(), [])
+
+    def test_hung_rig_power_cycled_then_budget_exhausted(self):
+        srb, plug = self.dev()
+        app = make_app([rig("r1", srb, plug)], budget={"miner_restart": 3, "soft_reboot": 1, "power_cycle": 2})
+        app.poll_now()                       # first sight: running -> desired ON
+        srb.up = False                       # miner API dead, ping disabled -> reachability unknown
+        app.cfg.poll["ping"] = True          # 127.0.0.1 answers ping -> host up -> miner_down
+        srb.close()
+        self.fakes.remove(srb)
+        app.cfg.rigs[0].ip = "127.0.0.1"
+        app.poll_now()
+        st = app.poller.states["r1"]
+        self.assertIn(st.condition, ("miner_down", "hung"))
+        # miner_restart has no channel (no ssh/hive) -> power_cycle is chosen
+        self.assertTrue(wait_for(lambda: plug.switches == [False, True]), plug.switches)
+        acts = app.store.actions(rig="r1")
+        self.assertEqual(acts[0]["action"], "power_cycle")
+        self.assertEqual(app.actions.budget_left("r1", "power_cycle"), 1)
+
+    def test_dry_run_never_touches_plug(self):
+        srb, plug = self.dev()
+        app = make_app([rig("r1", srb, plug)], mode="dry_run")
+        app.poll_now()
+        srb.hashrate = 0
+        for _ in range(4):
+            app.poll_now()
+        self.assertEqual(plug.switches, [])
+        acts = app.store.actions(rig="r1")
+        self.assertTrue(acts and all(a["mode"] in ("dry_run", "refused") for a in acts))
+        self.assertTrue(any(a["action"] == "power_cycle" and a["mode"] == "dry_run" for a in acts))
+
+    def test_budget_limits_hard_restarts(self):
+        srb, plug = self.dev()
+        app = make_app([rig("r1", srb, plug)], budget={"miner_restart": 0, "soft_reboot": 0, "power_cycle": 1})
+        app.poll_now()
+        srb.hashrate = 0                     # miner up, 0 hash -> miner_down
+        app.poll_now()
+        self.assertTrue(wait_for(lambda: len(plug.switches) == 2))
+        inc = app.engine.incidents["r1"]
+        inc["steps"].clear()                 # pretend a new incident wants another cycle
+        inc["last_action"] = ""
+        app.poll_now()
+        time.sleep(0.3)
+        self.assertEqual(len(plug.switches), 2, "second power cycle must be refused by the budget")
+        self.assertEqual(app.actions.budget_left("r1", "power_cycle"), 0)
+
+    def test_small_degradation_only_notifies(self):
+        srb, plug = self.dev(hashrate=700e6)   # -10%: degraded (>5%) but below the 30% action threshold
+        app = make_app([rig("r1", srb, plug)])
+        for _ in range(4):
+            app.poll_now()
+        self.assertEqual(app.poller.states["r1"].condition, "degraded")
+        self.assertEqual(plug.switches, [])
+        self.assertIn("r1", app.engine.incidents)
+
+    def test_recovery_resolves_incident(self):
+        srb, plug = self.dev()
+        app = make_app([rig("r1", srb, plug)], mode="off")
+        app.poll_now()
+        srb.hashrate = 0
+        app.poll_now()
+        self.assertIn("r1", app.engine.incidents)
+        srb.hashrate = 780e6
+        app.poll_now()
+        self.assertNotIn("r1", app.engine.incidents)
+        self.assertTrue(any(e["kind"] == "incident_resolved" for e in app.store.events()))
+
+    def test_mass_event_holds_all_restarts(self):
+        rigs, plugs = [], []
+        for i in range(4):
+            srb, plug = self.dev()
+            rigs.append(rig(f"r{i}", srb, plug))
+            plugs.append((srb, plug))
+        app = make_app(rigs)
+        app.poll_now()
+        for srb, _ in plugs:
+            srb.hashrate = 0
+        app.poll_now()
+        app.poll_now()
+        time.sleep(0.3)
+        self.assertTrue(app.engine.hold_reason)
+        self.assertTrue(all(p.switches == [] for _, p in plugs))
+
+    def test_pool_outage_holds(self):
+        a_srb, a_plug = self.dev(pool="pool.x:1")
+        b_srb, b_plug = self.dev(pool="pool.x:1")
+        c_srb, c_plug = self.dev(pool="other:1")
+        d_srb, d_plug = self.dev(pool="other2:1")
+        d_srb2, d_plug2 = self.dev(pool="other3:1")
+        app = make_app([rig("a", a_srb, a_plug), rig("b", b_srb, b_plug), rig("c", c_srb, c_plug),
+                        rig("d", d_srb, d_plug), rig("e", d_srb2, d_plug2)], mass_event_min_rigs=3,
+                       mass_event_fraction=0.6)
+        app.poll_now()
+        a_srb.hashrate = b_srb.hashrate = 0
+        app.poll_now()
+        time.sleep(0.3)
+        self.assertEqual(a_plug.switches, [])
+        self.assertEqual(b_plug.switches, [])
+
+    def test_first_sight_off_rig_is_not_powered_on(self):
+        srb, plug = self.dev()
+        plug.relay = False
+        srb.close()
+        self.fakes.remove(srb)
+        app = make_app([rig("r1", srb, plug)])
+        for _ in range(3):
+            app.poll_now()
+        self.assertEqual(app.poller.states["r1"].condition, "off_intended")
+        self.assertEqual(plug.switches, [])
+
+    def test_relay_off_unexpectedly_is_switched_on(self):
+        srb, plug = self.dev()
+        app = make_app([rig("r1", srb, plug)])
+        app.poll_now()                       # desired ON
+        plug.relay = False                   # e.g. mains blip with PowerOnState=0
+        app.poll_now()
+        self.assertTrue(wait_for(lambda: plug.switches == [True]), plug.switches)
+
+    def test_protected_rig_escalates_only(self):
+        srb, plug = self.dev()
+        app = make_app([rig("r1", srb, plug, protected=True)])
+        app.poll_now()
+        srb.hashrate = 0
+        app.poll_now()
+        app.poll_now()
+        time.sleep(0.2)
+        self.assertEqual(plug.switches, [])
+        self.assertTrue(any(e["kind"] == "escalation" for e in app.store.events()))
+
+    def test_manual_stop_guard_when_plug_unreachable(self):
+        srb, plug = self.dev()
+        app = make_app([rig("r1", srb, plug)])
+        app.poll_now()
+        plug.up = False
+        res = app.actions.run("r1", "stop", source="api", background=False)
+        self.assertFalse(res.ok)
+        self.assertIn("refusing", res.detail)
+        self.assertTrue(app.actions.desired_on("r1"))
+
+
+if __name__ == "__main__":
+    unittest.main()

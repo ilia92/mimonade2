@@ -1,0 +1,112 @@
+# mimonade2 configuration example. Copy to /etc/mimonade2/config.yaml and edit.
+# Secrets: write "env:NAME" and put NAME=value into /etc/mimonade2/mimonade2.env (mode 600).
+# Every key below is optional except `rigs`; the values shown are the defaults.
+
+server:
+  listen: 0.0.0.0
+  port: 9091
+  api_token: env:MIMONADE2_API_TOKEN   # required for actions (start/stop/...); empty = no auth (not recommended)
+  read_requires_token: false           # true = also protect read-only /api/v1 endpoints
+  legacy_metrics: true                 # also export the old mimonade metric names (old dashboards keep working)
+  legacy_api: true                     # also serve the old hash_manager paths (/rigstart, /rigstop, /schedule/...)
+  cors_origins: ""                     # e.g. "*" if a browser page on another origin must call the API
+
+storage:
+  path: /var/lib/mimonade2/state.db    # single local file (Python built-in sqlite3), nothing to install
+  retention_days: 90
+  sample_interval_s: 300               # history used for uptime, learned targets and the AI
+
+poll:
+  interval_s: 30
+  timeout_s: 4
+  workers: 16
+  ping: true                           # ping a rig whose miner API does not answer (miner crash vs. hang)
+
+hive:                                  # optional - monitoring never depends on it
+  enabled: true
+  token: env:MIMONADE2_HIVE_TOKEN
+  interval_s: 120
+  use_for_hashrate: fallback           # fallback | never
+  use_for_commands: true               # soft reboot / miner restart via Hive when SSH is not enabled
+
+ssh:                                   # optional, preferred channel for soft actions (works during Hive outages)
+  options: ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "StrictHostKeyChecking=accept-new"]
+  # commands: {miner_restart: "...", soft_reboot: "...", shutdown: "...", logs: "..."}
+
+telegram:
+  enabled: false
+  token: env:MIMONADE2_TELEGRAM_TOKEN
+  chat_ids: ["-1000000000000"]         # only these chats may command the bot; the first gets alerts
+  alert_repeat_limit: 2                # how many times an unacknowledged escalation is repeated
+  escalation_repeat_s: 7200
+  daily_digest: "09:00"                # "" to disable
+
+location:                              # for sunrise/sunset schedules
+  latitude: 0.0
+  longitude: 0.0
+
+autoheal:
+  mode: dry_run                        # off | dry_run (log what it would do) | on
+  debounce_polls: 3                    # a problem must be seen this many polls in a row...
+  min_problem_s: 300                   # ...and last at least this long before anything happens
+  degraded_pct: 5                      # below target by this much => "degraded" (notify only)
+  degraded_action_pct: 30              # act on degradation only if the loss is at least this...
+  degraded_action_after_s: 1800        # ...for at least this long
+  boot_grace_s: 600                    # after a (re)start, give the rig this long before judging it
+  cooldown_s: 600                      # after a manual action, wait this long before auto-acting
+  budget:                              # per rig, per calendar day, automatic actions only
+    miner_restart: 3
+    soft_reboot: 1
+    power_cycle: 3                     # hard restarts via the smart plug
+  ladders:                             # tried in order; unavailable / over-budget steps are skipped
+    miner_down: [miner_restart, power_cycle, soft_reboot]
+    hung: [power_cycle, soft_reboot]
+    degraded: [power_cycle, soft_reboot]
+    no_power: [power_cycle]
+    relay_off: [power_on]
+  wait_after: {miner_restart: 300, soft_reboot: 600, power_cycle: 900, power_on: 900}
+  shutdown_wait_s: 30                  # graceful shutdown before cutting power (when reachable)
+  power_off_s: 60
+  no_power_w: 15                       # relay ON but below this draw => rig is off / PSU fault
+  mass_event_fraction: 0.5             # if this share of rigs fails at once => pause auto-heal, page owner
+  mass_event_min_rigs: 3
+  pool_outage_min_rigs: 2              # N rigs on one pool at 0 hash while miners run => pool problem
+
+ai:                                    # L2; "none" skips straight to Telegram escalation
+  provider: none                       # none | anthropic | openai_compatible
+  model: claude-opus-5-5
+  api_key: env:MIMONADE2_AI_API_KEY
+  base_url: ""                         # anthropic: optional proxy; openai_compatible: e.g. http://llm-host:11434
+  effort: medium
+  fallbacks: true                      # Anthropic server-side refusal fallback
+  max_actions_per_incident: 2
+
+economics:
+  enabled: true
+  fiat: usd
+  tariff_per_kwh: 0.0                  # set your electricity price to get real profit
+  interval_s: 900
+  price_ids: {}                        # coin symbol -> CoinGecko id, e.g. {ABC: abc-coin}
+  algo_coins: {}                       # miner algorithm -> coin symbol overrides
+  manual_revenue: {}                   # for pools without an API: coin -> fiat per day per H/s
+
+custom_scripts: {}                     # name -> shell command, run via /custom NAME (explicit allow-list)
+
+rigs:
+  - name: rig-01
+    ip: 10.0.0.11
+    miner: auto                        # auto | srbminer | lolminer | trm | rigel | bzminer | hive | none
+    # miner_port: 21550
+    target_hash: auto                  # auto (learned median) | 780M | 1.2G | 0 (power-only, no hash check)
+    phase: "1"
+    hive: {farm_id: 1000000, worker_id: 2000000}
+    tasmota: {ip: 10.0.0.41}           # optional user/password if the plug has a WebPassword
+    ssh: {enabled: false, user: user}
+    autoheal: true
+    protected: false                   # true: never touched automatically (e.g. a rig hosting other services)
+
+  - name: rig-02
+    ip: 10.0.0.12
+    target_hash: 350M
+    phase: "2"
+    tasmota: {ip: 10.0.0.42}

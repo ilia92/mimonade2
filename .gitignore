@@ -1,0 +1,15 @@
+# local configuration and secrets - never commit
+config.yaml
+config.json
+*.env
+.env
+.pii-denylist
+*.db
+*.db-wal
+*.db-shm
+
+__pycache__/
+*.pyc
+.venv/
+.idea/
+.vscode/

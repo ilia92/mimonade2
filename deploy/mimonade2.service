@@ -1,0 +1,32 @@
+[Unit]
+Description=mimonade2 - mining rig monitor, manager and auto-healer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=mimonade2
+Group=mimonade2
+WorkingDirectory=/opt/mimonade2
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=-/etc/mimonade2/mimonade2.env
+ExecStart=/usr/bin/python3 -m mimonade2 --config /etc/mimonade2/config.yaml serve
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=10
+WatchdogSec=600
+StateDirectory=mimonade2
+StateDirectoryMode=0750
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/mimonade2
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target
