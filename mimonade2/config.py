@@ -52,6 +52,7 @@ DEFAULTS: dict = {
         "enabled": False,
         "token": "",
         "chat_ids": [],          # allowed chats; the first one receives alerts
+        "receive": True,         # poll for commands/buttons; false = send-only (another bot owns the token)
         "alert_repeat_limit": 2,
         "escalation_repeat_s": 7200,
         "daily_digest": "09:00",  # "" disables
@@ -130,6 +131,7 @@ class Rig:
     ssh_port: int = 22
     autoheal: bool = True
     protected: bool = False
+    hidden: bool = False          # parked: out of monitoring/alerts/view until recovered (toggle at runtime)
     legacy_currency: str = ""
     tags: list = field(default_factory=list)
 
@@ -199,6 +201,7 @@ def _rig_from_dict(d: dict) -> Rig:
         ssh_port=int(ssh.get("port") or 22),
         autoheal=bool(d.get("autoheal", True)),
         protected=bool(d.get("protected", False)),
+        hidden=bool(d.get("hidden", False)),
         legacy_currency=str(d.get("legacy_currency") or ""),
         tags=list(d.get("tags") or []),
     )

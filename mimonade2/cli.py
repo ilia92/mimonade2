@@ -83,6 +83,9 @@ def main(argv=None):
     mu = sub.add_parser("mute")
     mu.add_argument("rig")
     mu.add_argument("minutes", nargs="?", type=float, default=240)
+    for v in ("hide", "unhide"):
+        sp = sub.add_parser(v, help=f"{v} (park/restore) rigs - names or 'all'")
+        sp.add_argument("rigs", nargs="+")
     sub.add_parser("budget")
     sub.add_parser("metrics")
     args = p.parse_args(argv)
@@ -182,6 +185,11 @@ def main(argv=None):
             return 0
         if args.cmd == "mute":
             print(call("POST", f"/api/v1/rigs/{args.rig}/mute", {"minutes": args.minutes}))
+            return 0
+        if args.cmd in ("hide", "unhide"):
+            verb = "hide" if args.cmd == "hide" else "unhide"
+            for r in args.rigs:
+                print(r, call("POST", f"/api/v1/rigs/{urllib.parse.quote(r)}/{verb}"))
             return 0
         if args.cmd == "budget":
             print(json.dumps(call("GET", "/api/v1/budget"), indent=2))

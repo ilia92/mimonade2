@@ -23,6 +23,7 @@ HELP = """<b>mimonade2</b> commands  (rigs: names separated by space, or <code>a
 /schedule start|stop TIME rigs [daily|mon,tue..] – TIME: HH:MM, sunrise±min, sunset±min
 /schedule list · /schedule rm ID|all
 /mute rig [minutes] · /unmute rig · /ack rig
+/hide rigs · /unhide rigs – park/restore machines (hidden from view + alerts)
 /autoheal [off|dry_run|on]
 /budget – remaining auto-restarts today
 /power – power per rig and phase
@@ -60,7 +61,7 @@ class TelegramBot:
             return False
         chat = chat_id or self.cfg["chat_ids"][0]
         markup = None
-        if buttons:
+        if buttons and self.cfg.get("receive", True):
             markup = {"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in row] for row in buttons]}
         ok = True
         for i in range(0, len(text), 3900):
@@ -200,6 +201,12 @@ class TelegramBot:
             return f"unmuted {args[0]}", None
         if cmd == "/ack" and args:
             return ("acknowledged" if app.engine.ack(args[0]) else "no open incident"), None
+        if cmd in ("/hide", "/park") and args:
+            done = [r for r in app.expand_rigs_any(args) if (app.set_hidden(r, True) or True)]
+            return f"parked (hidden): {', '.join(done)}. /unhide to restore.", None
+        if cmd in ("/unhide", "/unpark") and args:
+            done = [r for r in app.expand_rigs_any(args) if (app.set_hidden(r, False) or True)]
+            return f"un-parked (back under monitoring): {', '.join(done)}", None
         if cmd == "/autoheal":
             if args:
                 try:
@@ -209,7 +216,7 @@ class TelegramBot:
             return f"auto-heal mode: <b>{app.cfg.autoheal['mode']}</b>", None
         if cmd == "/budget":
             rows = []
-            for r in app.cfg.rigs:
+            for r in app.active_rigs():
                 b = {a: app.actions.budget_left(r.name, a) for a in ("miner_restart", "soft_reboot", "power_cycle")}
                 rows.append(f"{esc(r.name)}: miner {b['miner_restart']} · soft {b['soft_reboot']} · hard {b['power_cycle']}"
                             + (" (protected)" if r.protected or not r.autoheal else ""))

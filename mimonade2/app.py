@@ -86,7 +86,46 @@ class App:
                     f"{'done' if ok else 'FAILED'}: {esc(detail[:300])}")
 
     # ---- helpers -------------------------------------------------------------
+    def is_hidden(self, name: str) -> bool:
+        """A rig is parked if flagged in config or toggled hidden at runtime (state DB)."""
+        r = self.cfg.rig(name)
+        if r is None:
+            return False
+        return bool(r.hidden) or bool(self.store.get(f"hidden:{name}", False))
+
+    def set_hidden(self, name: str, hidden: bool):
+        if hidden:
+            self.store.set(f"hidden:{name}", True)
+        else:
+            self.store.delete(f"hidden:{name}")
+        self.store.add_event(name, "info", "hidden", "parked (hidden from monitoring)" if hidden
+                             else "un-parked (back under monitoring)")
+
+    def active_rigs(self):
+        return [r for r in self.cfg.rigs if not self.is_hidden(r.name)]
+
+    def hidden_rigs(self) -> list[str]:
+        return [r.name for r in self.cfg.rigs if self.is_hidden(r.name)]
+
     def expand_rigs(self, names) -> list[str]:
+        out = []
+        for n in names:
+            for part in str(n).replace(",", " ").split():
+                if part == "all":
+                    out += [r.name for r in self.active_rigs()]   # 'all' skips parked rigs
+                elif self.cfg.rig(part):
+                    out.append(part)                              # explicit name still works (to un-park/act)
+                else:
+                    raise ValueError(f"unknown rig {part!r}")
+        seen, uniq = set(), []
+        for n in out:
+            if n not in seen:
+                seen.add(n)
+                uniq.append(n)
+        return uniq
+
+    def expand_rigs_any(self, names) -> list[str]:
+        """Like expand_rigs but 'all' includes parked rigs (used by hide/unhide)."""
         out = []
         for n in names:
             for part in str(n).replace(",", " ").split():
@@ -141,7 +180,7 @@ class App:
         eco = self.economics.snapshot()
         incidents = {i["rig"]: i for i in self.engine.summary()}
         rigs = []
-        for r in self.cfg.rigs:
+        for r in self.active_rigs():
             st = states.get(r.name)
             d = st.to_dict() if st else {"name": r.name, "condition": "unknown"}
             d.update({
@@ -175,7 +214,8 @@ class App:
                       "revenue_per_day": sum(revenue) if revenue else None,
                       "profit_per_day": sum(profit) if profit else None, "fiat": eco.get("fiat")},
             "prices": eco.get("prices"), "pools": eco.get("pools"),
-            "rigs": rigs, "schedules": [s for s in self.scheduler.list() if s["enabled"]],
+            "rigs": rigs, "parked": self.hidden_rigs(),
+            "schedules": [s for s in self.scheduler.list() if s["enabled"]],
             "last_poll": self.poller.last_cycle_ts,
         }
 
@@ -193,6 +233,8 @@ class App:
             lines.append(f"Profit/day: {f['profit_per_day']:.2f} {f['fiat']}")
         lines.append("")
         lines.append(self.text_rigs(["all"]))
+        if d["parked"]:
+            lines.append(f"\n💤 parked ({len(d['parked'])}): {', '.join(d['parked'])}  (/unhide to restore)")
         return "\n".join(lines)
 
     def text_rigs(self, names, full: bool = False, problems_only: bool = False) -> str:
@@ -323,7 +365,7 @@ class App:
                                                   lambda: self.cfg.economics.get("interval_s", 900),
                                                   2 * float(self.cfg.poll["interval_s"]) + 15),
                          name="eco", daemon=True).start()
-        if self.bot.enabled:
+        if self.bot.enabled and self.cfg.telegram.get("receive", True):
             threading.Thread(target=self.bot.run_forever, name="telegram", daemon=True).start()
 
     def run(self):

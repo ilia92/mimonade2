@@ -149,7 +149,7 @@ class Poller:
     def cycle(self):
         t0 = time.time()
         self.refresh_hive()
-        rigs = list(self.app.cfg.rigs)
+        rigs = self.app.active_rigs()   # parked (hidden) rigs are not polled
         results = list(self._pool.map(self._safe_poll, rigs))
         with self.lock:
             names = {r.name for r in rigs}

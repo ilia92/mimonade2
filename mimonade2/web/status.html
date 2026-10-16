@@ -85,6 +85,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
   <div class="tiles" id="tiles"></div>
   <h2>Rigs</h2>
   <div class="grid" id="rigs"></div>
+  <div id="parked" class="muted" style="margin-top:10px;font-size:12px"></div>
   <h2>Economics</h2>
   <div class="scroll"><table id="eco"></table></div>
   <h2>Schedules</h2>
@@ -184,6 +185,7 @@ function rigCard(r) {
       '<button class="danger" onclick="act(\'' + esc(r.name) + '\',\'soft_reboot\')">Reboot</button>' +
       '<button onclick="act(\'' + esc(r.name) + '\',\'miner_restart\')">Restart miner</button>' +
       '<button onclick="mute(\'' + esc(r.name) + '\',' + (!r.muted) + ')">' + (r.muted ? "Unmute" : "Mute 4h") + "</button>" +
+      '<button onclick="park(\'' + esc(r.name) + '\')">Park</button>' +
     "</div></div>";
 }
 
@@ -208,6 +210,11 @@ async function load() {
     tile("power", (f.power_w || 0).toFixed(0) + " W") +
     (f.profit_per_day != null ? tile("profit/day (" + (f.fiat || "") + ")", f.profit_per_day.toFixed(2)) : "");
   $("#rigs").innerHTML = d.rigs.map(rigCard).join("");
+  const parked = d.parked || [];
+  $("#parked").innerHTML = parked.length
+    ? "💤 Parked (" + parked.length + "): " + parked.map((n) =>
+        esc(n) + ' <button style="padding:1px 6px" onclick="unpark(\'' + esc(n) + '\')">restore</button>').join(" &nbsp; ")
+    : "";
 
   const ecoRows = d.rigs.filter((r) => r.economics).map((r) => {
     const e = r.economics, n = (x, p = 2) => x == null ? "–" : x.toFixed(p);
@@ -233,6 +240,8 @@ async function load() {
   } catch (e) { /* events optional */ }
 }
 async function rmSched(id) { if (!confirm("Remove schedule #" + id + "?")) return; try { await api("DELETE", "/api/v1/schedules/" + id); } catch (e) { toast("⛔ " + e.message); } load(); }
+async function park(rig) { if (!confirm("Park " + rig + "? It will be hidden from monitoring and alerts until restored.")) return; try { await api("POST", "/api/v1/rigs/" + encodeURIComponent(rig) + "/hide"); toast(rig + " parked"); } catch (e) { toast("⛔ " + e.message); } load(); }
+async function unpark(rig) { try { await api("POST", "/api/v1/rigs/" + encodeURIComponent(rig) + "/unhide"); toast(rig + " restored"); } catch (e) { toast("⛔ " + e.message); } load(); }
 
 $("#mode").addEventListener("change", async (e) => {
   try { await api("POST", "/api/v1/autoheal", {mode: e.target.value}); toast("auto-heal: " + e.target.value); } catch (err) { toast("⛔ " + err.message); }

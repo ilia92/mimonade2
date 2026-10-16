@@ -208,3 +208,47 @@ class EngineTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HiddenRigTest(unittest.TestCase):
+    def setUp(self):
+        self.fakes = []
+
+    def tearDown(self):
+        for f in self.fakes:
+            f.close()
+
+    def dev(self):
+        srb, plug = FakeSRB(), FakePlug()
+        self.fakes += [srb, plug]
+        return srb, plug
+
+    def test_hidden_rig_excluded_and_restorable(self):
+        s1, p1 = self.dev()
+        s2, p2 = self.dev()
+        app = make_app([rig("r1", s1, p1), rig("r2", s2, p2, hidden=True)])
+        app.poll_now()
+        # config-hidden rig is not polled, not in status, not in metrics
+        self.assertIn("r1", app.poller.states)
+        self.assertNotIn("r2", app.poller.states)
+        names = [r["name"] for r in app.status_dict()["rigs"]]
+        self.assertEqual(names, ["r1"])
+        self.assertEqual(app.status_dict()["parked"], ["r2"])
+        self.assertEqual(app.expand_rigs(["all"]), ["r1"])          # bulk ops skip parked
+        self.assertEqual(app.expand_rigs_any(["all"]), ["r1", "r2"])
+        from mimonade2 import metrics
+        self.assertNotIn('rig="r2"', metrics.render(app))
+
+    def test_runtime_hide_unhide(self):
+        s1, p1 = self.dev()
+        app = make_app([rig("r1", s1, p1)])
+        app.poll_now()
+        self.assertFalse(app.is_hidden("r1"))
+        app.set_hidden("r1", True)
+        self.assertTrue(app.is_hidden("r1"))
+        app.poll_now()
+        self.assertNotIn("r1", app.poller.states)                  # dropped from monitoring
+        self.assertEqual(app.status_dict()["rigs"], [])
+        app.set_hidden("r1", False)
+        app.poll_now()
+        self.assertIn("r1", app.poller.states)                     # restored

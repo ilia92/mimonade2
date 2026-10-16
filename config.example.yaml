@@ -37,6 +37,7 @@ telegram:
   enabled: false
   token: env:MIMONADE2_TELEGRAM_TOKEN
   chat_ids: ["-1000000000000"]         # only these chats may command the bot; the first gets alerts
+  receive: true                        # false = send alerts only (e.g. while an old bot still polls the token)
   alert_repeat_limit: 2                # how many times an unacknowledged escalation is repeated
   escalation_repeat_s: 7200
   daily_digest: "09:00"                # "" to disable
@@ -104,6 +105,8 @@ rigs:
     ssh: {enabled: false, user: user}
     autoheal: true
     protected: false                   # true: never touched automatically (e.g. a rig hosting other services)
+    hidden: false                      # true: parked - hidden from status/metrics/alerts until recovered
+                                       #   (toggle live with /hide /unhide, the status page, or `mimonade2 hide`)
 
   - name: rig-02
     ip: 10.0.0.12

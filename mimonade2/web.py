@@ -174,6 +174,22 @@ def _api_ack(app, req):
     return Resp(200, {"ok": app.engine.ack(req.params["rig"])})
 
 
+@route("POST", r"/api/v1/rigs/(?P<rig>[^/]+)/hide", write=True)
+def _api_hide(app, req):
+    if app.cfg.rig(req.params["rig"]) is None:
+        return err(404, "unknown rig")
+    app.set_hidden(req.params["rig"], True)
+    return Resp(200, {"ok": True, "hidden": True})
+
+
+@route("POST", r"/api/v1/rigs/(?P<rig>[^/]+)/unhide", write=True)
+def _api_unhide(app, req):
+    if app.cfg.rig(req.params["rig"]) is None:
+        return err(404, "unknown rig")
+    app.set_hidden(req.params["rig"], False)
+    return Resp(200, {"ok": True, "hidden": False})
+
+
 @route("POST", "/api/v1/schedules", write=True)
 def _api_sched_create(app, req):
     try:

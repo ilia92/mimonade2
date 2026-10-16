@@ -130,7 +130,7 @@ class Engine:
             if cond in PROBLEMS and st.streak >= debounce and now - st.condition_since >= min_s:
                 confirmed[rig.name] = st
 
-        monitored = [r for r in app.cfg.rigs if app.actions.desired_on(r.name)]
+        monitored = [r for r in app.active_rigs() if app.actions.desired_on(r.name)]
         self.hold_reason = self._mass_hold(confirmed, monitored)
         pool_hold = self._pool_outage(confirmed)
 
