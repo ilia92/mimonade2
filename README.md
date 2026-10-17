@@ -1,4 +1,8 @@
-# mimonade2
+<p align="center">
+  <img src="mimonade2/web/favicon.svg" width="112" height="112" alt="mimonade2 logo">
+</p>
+
+<h1 align="center">mimonade2</h1>
 
 Mining rig **monitor, manager and auto-healer** for small GPU farms (HiveOS rigs + Tasmota smart plugs).
 It consolidates two older tools, *mimonade* (Prometheus exporter) and *hash_manager* (Telegram bot, REST API,
@@ -22,9 +26,18 @@ restarts and schedules), into one service, and adds escalation-based auto-recove
 | You (L3) | Telegram escalation with buttons: power cycle, soft reboot, mute, ack. Repeated until acknowledged (configurable). |
 | Safety | No restarts during fleet-wide events (network, power or pool outage). Protected rigs. Intent tracking (a stopped rig is never "healed"). Rigs not running at first start are treated as *stopped on purpose*. "Plug unreachable" guard on stop. |
 | Control | REST API, Telegram bot (allow-listed chats only), CLI, status page. Schedules with `HH:MM`/`sunrise±N`/`sunset±N`, once or on weekdays. |
-| Economics | Coin, pool and wallet discovered from the miners. Pool payouts (HeroMiners), CoinGecko prices, electricity cost from plug power, profit, uptime and efficiency per rig. |
+| Economics | Coin, pool and wallet discovered from the miners. Pool payouts (HeroMiners); for pools without an API, an estimate from network hashrate and block reward (WhatToMine). CoinGecko prices, electricity cost from plug power, profit, uptime and efficiency per rig. |
 | Grafana | Three new dashboards (fleet, rig detail, economics) plus the legacy metric names for existing dashboards. |
 | Ops | systemd `Type=notify` with watchdog, SIGHUP reload, daily Telegram digest, JSON export of all state. |
+
+## Status page
+
+`http://<host>:<port>/status` shows fleet health, hashrate, power and profit, one card per rig (hashrate vs
+target, per-GPU temperatures, plug state, remaining restart budget, open incidents) with the actions next to
+it, plus economics, schedules and recent events. Problems sort first, filters and search narrow the list,
+and it has light and dark themes and works on a phone. It refreshes every 15 s.
+
+![Status page](docs/status-page.png)
 
 ## Escalation: how a problem is handled
 

@@ -26,6 +26,15 @@ PRICE_IDS = {
 }
 
 
+# coin symbol -> WhatToMine coin name, for the network-based estimate (extend via economics.network_ids).
+# Explicit because WhatToMine tags collide: its "QTC" is Qubitcoin, while miners report Quantus as QTC/QUAN.
+NETWORK_IDS = {
+    "QUAN": "Quantus", "QTC": "Quantus", "PRL": "Pearl", "KAS": "Kaspa", "ERG": "Ergo", "FLUX": "Flux",
+    "NEXA": "Nexa", "RXD": "Radiant", "RVN": "Ravencoin", "ETC": "EthereumClassic", "KLS": "Karlsen",
+    "IRON": "IronFish", "XEL": "Xelis", "CLORE": "Clore",
+}
+
+
 class PoolResult(dict):
     """{'pool','coin','wallet_key','hashrate','balance','paid','daily_income','workers':{...},'ts'}"""
 
@@ -99,6 +108,43 @@ def fetch_prices(coins: set[str], fiat: str, extra_ids: dict, timeout: float = 1
         if p is not None:
             out[coin] = p
     return out
+
+
+def fetch_network(coins: set[str], extra_ids: dict, timeout: float = 15.0) -> dict[str, dict]:
+    """Network stats from WhatToMine: coin -> {'nethash' (H/s, 24h-smoothed), 'block_reward', 'block_time'}."""
+    ids = {**NETWORK_IDS, **{k.upper(): v for k, v in (extra_ids or {}).items()}}
+    if not coins:
+        return {}
+    try:
+        d = (http_json("https://whattomine.com/coins.json", timeout=timeout) or {}).get("coins") or {}
+    except HttpError as e:
+        log.info("network stats fetch failed: %s", e)
+        return {}
+    by_tag: dict[str, list] = {}
+    for c in d.values():
+        by_tag.setdefault(str(c.get("tag", "")).upper(), []).append(c)
+    out = {}
+    for coin in coins:
+        if coin in ids:
+            c = d.get(ids[coin])
+        else:   # unmapped coin: use the tag only if it is unambiguous
+            tagged = by_tag.get(coin) or []
+            c = tagged[0] if len(tagged) == 1 else None
+        if not c or c.get("lagging"):
+            continue
+        nethash, reward, bt = num(c.get("nethash")), num(c.get("block_reward24") or c.get("block_reward")), \
+            num(c.get("block_time"))
+        diff, diff24 = num(c.get("difficulty")), num(c.get("difficulty24"))
+        if diff and diff24 and nethash:
+            nethash *= diff24 / diff    # smooth out single-block difficulty swings
+        if nethash and reward and bt:
+            out[coin] = {"nethash": nethash, "block_reward": reward, "block_time": bt, "source": "whattomine"}
+    return out
+
+
+def network_daily_coins(hashrate: float, net: dict, fee: float = 0.0) -> float:
+    """Expected coins/day for `hashrate` H/s: share of network hashrate x block reward x blocks/day, minus fee."""
+    return hashrate / net["nethash"] * net["block_reward"] * 86400 / net["block_time"] * (1 - fee)
 
 
 def coin_for(algo: str, extra: dict) -> str:

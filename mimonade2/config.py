@@ -102,6 +102,9 @@ DEFAULTS: dict = {
         "price_ids": {},            # extra/override coin symbol -> CoinGecko id
         "algo_coins": {},           # extra/override miner algo -> coin symbol
         "manual_revenue": {},       # coin -> fiat per day per H/s, for pools without an API
+        "network_estimate": True,   # no pool API: estimate from network hashrate + block reward (WhatToMine)
+        "network_fee": 0.01,        # pool fee deducted from that estimate
+        "network_ids": {},          # extra/override coin symbol -> WhatToMine coin name
     },
     "custom_scripts": {},           # name -> shell command (explicit allow-list)
     "rigs": [],

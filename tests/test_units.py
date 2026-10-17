@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from mimonade2 import config, legacy, scheduler  # noqa: E402
 from mimonade2.collectors.miners import MinerStats  # noqa: E402
+from mimonade2.collectors import pools  # noqa: E402
 from mimonade2.collectors.pools import coin_for  # noqa: E402
 from mimonade2.collectors.tasmota import PlugStats  # noqa: E402
 from mimonade2.health import classify  # noqa: E402
@@ -137,6 +138,36 @@ class LegacyImportTest(unittest.TestCase):
         self.assertEqual(cfg["rigs"][1]["miner"], "none")
         os.environ.update(secrets)   # secrets reach the service via its EnvironmentFile
         self.assertFalse(config.Config(cfg).validate())
+
+
+class NetworkEstimateTest(unittest.TestCase):
+    WTM = {"coins": {
+        "Quantus": {"tag": "QUANTUS", "block_time": "14.4697", "block_reward": 0.3, "block_reward24": 0.3,
+                    "difficulty": 4.3e14, "difficulty24": 4.3e14, "nethash": 29713706008734, "lagging": False},
+        "Qubitcoin": {"tag": "QTC", "block_time": "682.0", "block_reward": 50.0, "difficulty": 4.8e15,
+                      "difficulty24": 4.8e15, "nethash": 7144574050025, "lagging": False},
+        "Stale": {"tag": "STL", "block_time": "60", "block_reward": 1, "nethash": 1e9, "lagging": True},
+    }}
+
+    def setUp(self):
+        self._orig = pools.http_json
+        pools.http_json = lambda url, **kw: self.WTM
+
+    def tearDown(self):
+        pools.http_json = self._orig
+
+    def test_quantus_mapping_avoids_tag_collision(self):
+        net = pools.fetch_network({"QUAN", "QTC", "STL"}, {})
+        # miners report Quantus as QTC; WhatToMine's "QTC" tag is Qubitcoin - must not be used
+        self.assertEqual(net["QTC"]["block_time"], 14.4697)
+        self.assertEqual(net["QUAN"], net["QTC"])
+        self.assertNotIn("STL", net)    # lagging data is skipped
+
+    def test_daily_coins(self):
+        net = pools.fetch_network({"QUAN"}, {})["QUAN"]
+        # 786 MH/s on a ~29.7 TH/s network: ~0.0474 QUAN/day (WhatToMine's own calculator: ~0.048)
+        self.assertAlmostEqual(pools.network_daily_coins(786e6, net), 0.0474, places=3)
+        self.assertAlmostEqual(pools.network_daily_coins(786e6, net, fee=0.01), 0.0474 * 0.99, places=3)
 
 
 class MetricsFormatTest(unittest.TestCase):

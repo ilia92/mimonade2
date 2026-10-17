@@ -90,6 +90,9 @@ economics:
   price_ids: {}                        # coin symbol -> CoinGecko id, e.g. {ABC: abc-coin}
   algo_coins: {}                       # miner algorithm -> coin symbol overrides
   manual_revenue: {}                   # for pools without an API: coin -> fiat per day per H/s
+  network_estimate: true               # otherwise estimate from network hashrate x block reward (WhatToMine)
+  network_fee: 0.01                    # pool fee taken off that estimate
+  network_ids: {}                      # coin symbol -> WhatToMine coin name, e.g. {ABC: AbcCoin}
 
 custom_scripts: {}                     # name -> shell command, run via /custom NAME (explicit allow-list)
 

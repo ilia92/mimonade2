@@ -1,7 +1,7 @@
 {
   "title": "Mining economics",
   "uid": "mimonade2-economics",
-  "description": "mimonade2: revenue, electricity cost and profit. Revenue uses pool payouts (7-day average) split by hashrate share, or economics.manual_revenue for pools without an API.",
+  "description": "mimonade2: revenue, electricity cost and profit. Revenue uses pool payouts (7-day average) split by hashrate share; for pools without an API, economics.manual_revenue or an estimate from network hashrate x block reward (WhatToMine). Amounts in EUR (economics.fiat).",
   "tags": [
     "mimonade2",
     "mining"

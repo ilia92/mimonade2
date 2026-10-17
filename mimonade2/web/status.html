@@ -4,100 +4,247 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rig Status</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/favicon.svg">
+<meta name="theme-color" content="#14181d">
 <style>
 :root {
-  --bg: #f6f7f9; --card: #ffffff; --text: #1d232b; --muted: #5d6875; --line: #e2e6ea;
-  --ok: #1f9d55; --warn: #c58a00; --bad: #d64545; --off: #7b8794; --info: #2f6fde;
-  --chip: #eef1f4; --shadow: 0 1px 2px rgba(0,0,0,.06);
+  --bg: #f3f5f8; --card: #ffffff; --card2: #f8f9fb; --text: #18202a; --muted: #5f6b78; --faint: #8a95a1;
+  --line: #e3e7ec; --chip: #eef1f5;
+  --ok: #17924d; --warn: #b97c00; --bad: #d23f3f; --off: #7b8794; --info: #2f6fde; --accent: #e8a900;
+  --ok-bg: #e5f5ec; --warn-bg: #fdf3dc; --bad-bg: #fce8e8; --off-bg: #eef0f3; --info-bg: #e7effd;
+  --shadow: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.06);
+  --head: rgba(243,245,248,.85); color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #12161b; --card: #1b2128; --text: #e6eaee; --muted: #94a0ad; --line: #2b333c;
-    --ok: #3ccf7f; --warn: #f0b43c; --bad: #ff6b6b; --off: #8a96a3; --info: #6aa1ff; --chip: #252d36;
-    --shadow: none;
+    --bg: #0f1317; --card: #171c22; --card2: #1c222a; --text: #e7ebef; --muted: #98a3af; --faint: #6c7783;
+    --line: #262e37; --chip: #222a33;
+    --ok: #3fcf82; --warn: #f2b84b; --bad: #ff6b6b; --off: #8a96a3; --info: #6ea4ff; --accent: #f5c518;
+    --ok-bg: #12291d; --warn-bg: #2e2412; --bad-bg: #331718; --off-bg: #20262d; --info-bg: #15223a;
+    --shadow: none; --head: rgba(15,19,23,.85); color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #12161b; --card: #1b2128; --text: #e6eaee; --muted: #94a0ad; --line: #2b333c;
-  --ok: #3ccf7f; --warn: #f0b43c; --bad: #ff6b6b; --off: #8a96a3; --info: #6aa1ff; --chip: #252d36;
-  --shadow: none;
+  --bg: #0f1317; --card: #171c22; --card2: #1c222a; --text: #e7ebef; --muted: #98a3af; --faint: #6c7783;
+  --line: #262e37; --chip: #222a33;
+  --ok: #3fcf82; --warn: #f2b84b; --bad: #ff6b6b; --off: #8a96a3; --info: #6ea4ff; --accent: #f5c518;
+  --ok-bg: #12291d; --warn-bg: #2e2412; --bad-bg: #331718; --off-bg: #20262d; --info-bg: #15223a;
+  --shadow: none; --head: rgba(15,19,23,.85); color-scheme: dark;
 }
 * { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--text);
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-header { padding: 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
-h1 { font-size: 18px; margin: 0; }
-h2 { font-size: 15px; margin: 24px 0 8px; }
-main { padding: 0 16px 32px; max-width: 1400px; margin: 0 auto; }
+.num, .mono { font-variant-numeric: tabular-nums; }
 .muted { color: var(--muted); }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
-.tile { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; box-shadow: var(--shadow); }
-.tile .v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.tile .k { font-size: 12px; color: var(--muted); }
-.banner { margin: 10px 0; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--bad); color: var(--bad); display: none; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
-.rig { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--off); border-radius: 10px; padding: 12px; box-shadow: var(--shadow); }
-.rig.ok { border-left-color: var(--ok); } .rig.degraded, .rig.booting { border-left-color: var(--warn); }
-.rig.miner_down, .rig.hung, .rig.no_power, .rig.relay_off { border-left-color: var(--bad); }
-.rig .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.rig .name { font-weight: 600; font-size: 15px; }
-.cond { font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--chip); white-space: nowrap; }
-.cond.ok { color: var(--ok); } .cond.degraded, .cond.booting { color: var(--warn); }
-.cond.miner_down, .cond.hung, .cond.no_power, .cond.relay_off { color: var(--bad); }
-.detail { color: var(--muted); font-size: 12px; margin: 2px 0 8px; min-height: 1.2em; overflow-wrap: anywhere; }
-.bar { height: 6px; background: var(--chip); border-radius: 4px; overflow: hidden; margin: 6px 0; }
-.bar > i { display: block; height: 100%; background: var(--ok); }
-.kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12px; font-variant-numeric: tabular-nums; }
-.kv b { font-weight: 500; color: var(--muted); }
-.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-.chip { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--chip); color: var(--muted); }
-.chip.alert { color: var(--bad); }
-.actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-button, select { font: inherit; font-size: 12px; padding: 4px 9px; border-radius: 6px; border: 1px solid var(--line);
-  background: var(--chip); color: var(--text); cursor: pointer; }
+
+/* ---------- header */
+header { position: sticky; top: 0; z-index: 5; background: var(--head); backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+@media (max-width: 640px) { header { position: static; } }
+.hwrap { max-width: 1400px; margin: 0 auto; padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px 16px;
+  align-items: center; justify-content: space-between; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand img { width: 34px; height: 34px; flex: none; }
+.brand h1 { font-size: 16px; margin: 0; line-height: 1.2; letter-spacing: -.01em; }
+.brand h1 small { font-weight: 500; color: var(--muted); font-size: 12px; margin-left: 4px; }
+.svc { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.svc span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--off); flex: none; display: inline-block; }
+.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
+.dot.live { background: var(--ok); box-shadow: 0 0 0 0 var(--ok); animation: pulse 2s infinite; }
+.dot.stale { background: var(--bad); animation: none; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); }
+  70% { box-shadow: 0 0 0 6px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .dot.live { animation: none; } }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.seg { display: inline-flex; background: var(--chip); border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
+.seg button { border: 0; background: transparent; padding: 4px 10px; border-radius: 6px; color: var(--muted); }
+.seg button:hover { color: var(--text); border: 0; }
+.seg button.on { background: var(--card); color: var(--text); box-shadow: var(--shadow); font-weight: 600; }
+.seg button.on[data-mode="on"] { color: var(--ok); } .seg button.on[data-mode="dry_run"] { color: var(--warn); }
+.seg-label { font-size: 12px; color: var(--muted); }
+@media (max-width: 420px) { .seg-label { display: none; } }
+
+button, select, input { font: inherit; font-size: 12px; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--line);
+  background: var(--card); color: var(--text); }
+button { cursor: pointer; }
 button:hover { border-color: var(--info); }
+button:disabled { opacity: .5; cursor: default; }
+button.icon { padding: 5px 8px; }
+
+main { padding: 16px 16px 40px; max-width: 1400px; margin: 0 auto; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600;
+  margin: 28px 0 10px; display: flex; align-items: center; gap: 8px; }
+h2 .count { background: var(--chip); color: var(--muted); border-radius: 99px; padding: 0 7px; font-size: 11px; letter-spacing: 0; }
+
+.banner { margin: 0 0 14px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--bad); background: var(--bad-bg);
+  color: var(--bad); display: none; font-weight: 500; }
+
+/* ---------- KPI tiles */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; box-shadow: var(--shadow); min-width: 0; }
+.tile .k { font-size: 12px; color: var(--muted); }
+.tile .v { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.01em; margin-top: 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .v small { font-size: 13px; font-weight: 500; color: var(--muted); }
+.tile .s { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.tile.health { grid-column: span 2; }
+@media (max-width: 340px) { .tile.health { grid-column: 1 / -1; } }
+.stack { display: flex; height: 8px; border-radius: 99px; overflow: hidden; background: var(--chip); margin: 10px 0 8px; gap: 2px; }
+.stack i { display: block; height: 100%; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend b { color: var(--text); font-variant-numeric: tabular-nums; }
+.pos { color: var(--ok); } .neg { color: var(--bad); }
+.est { font-size: 10px; font-weight: 600; color: var(--faint); margin-left: 4px; }
+
+/* ---------- rig toolbar + cards */
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.filters button { border-radius: 99px; background: var(--chip); border-color: transparent; color: var(--muted); }
+.filters button.on { background: var(--text); color: var(--bg); }
+.filters button b { font-weight: 600; margin-left: 3px; }
+#q { min-width: 0; width: 180px; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+@media (max-width: 360px) { .grid { grid-template-columns: 1fr; } }
+.rig { --c: var(--off); --cbg: var(--off-bg); background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: inset 0 3px 0 var(--c), var(--shadow); display: flex; flex-direction: column; min-width: 0; }
+.rig.ok { --c: var(--ok); --cbg: var(--ok-bg); }
+.rig.degraded, .rig.booting { --c: var(--warn); --cbg: var(--warn-bg); }
+.rig.miner_down, .rig.hung, .rig.no_power, .rig.relay_off { --c: var(--bad); --cbg: var(--bad-bg); }
+.rig .body { padding: 14px 14px 10px; flex: 1; }
+.rig .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.rig .name { font-weight: 650; font-size: 15px; overflow-wrap: anywhere; }
+.cond { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 99px; background: var(--cbg); color: var(--c);
+  white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
+.cond .dot { background: var(--c); width: 6px; height: 6px; }
+.detail { color: var(--muted); font-size: 12px; margin: 4px 0 10px; min-height: 1.2em; overflow-wrap: anywhere; }
+.hash { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; }
+.hash .big, .hash .pct { white-space: nowrap; }
+.hash .big { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.hash .big small { font-size: 12px; font-weight: 500; color: var(--muted); }
+.hash .pct { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bar { height: 6px; background: var(--chip); border-radius: 99px; overflow: hidden; margin: 6px 0 12px; }
+.bar > i { display: block; height: 100%; background: var(--ok); border-radius: 99px; transition: width .4s; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.kv b { font-weight: 500; color: var(--faint); }
+.kv span { overflow-wrap: anywhere; min-width: 0; }
+.gpus { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 10px; }
+.gpu { font-size: 10px; font-weight: 600; min-width: 30px; text-align: center; padding: 2px 4px; border-radius: 4px;
+  background: var(--ok-bg); color: var(--ok); font-variant-numeric: tabular-nums; cursor: default; }
+.gpu.warm { background: var(--warn-bg); color: var(--warn); }
+.gpu.hot { background: var(--bad-bg); color: var(--bad); }
+.gpu.na { background: var(--chip); color: var(--faint); }
+.pips { display: inline-flex; gap: 2px; vertical-align: middle; margin-left: 3px; }
+.pips i { width: 6px; height: 6px; border-radius: 2px; background: var(--info); display: inline-block; }
+.pips i.used { background: var(--chip); }
+.chips { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 10px; }
+.chips:empty { display: none; }
+.chip { font-size: 11px; padding: 1px 8px; border-radius: 99px; background: var(--chip); color: var(--muted); }
+.chip.alert { color: var(--bad); background: var(--bad-bg); }
+.chip.info { color: var(--info); background: var(--info-bg); }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--card2);
+  align-items: center; border-radius: 0 0 12px 12px; }
+.actions .sp { flex: 1; }
+.actions button { background: var(--card); }
 button.danger:hover { border-color: var(--bad); color: var(--bad); }
-table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12px; vertical-align: top; }
-th { color: var(--muted); font-weight: 500; }
-td.num { text-align: right; font-variant-numeric: tabular-nums; }
+details.more { position: relative; }
+details.more > summary { list-style: none; font-size: 12px; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--line);
+  background: var(--card); cursor: pointer; user-select: none; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary:hover { border-color: var(--info); }
+details.more[open] > summary { border-color: var(--info); }
+details.more .menu { position: absolute; right: 0; bottom: calc(100% + 6px); background: var(--card); border: 1px solid var(--line);
+  border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 4px; display: flex; flex-direction: column; min-width: 170px; z-index: 4; }
+details.more .menu button { border: 0; text-align: left; padding: 7px 10px; background: transparent; }
+details.more .menu button:hover { background: var(--chip); }
+details.more .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+.empty { grid-column: 1 / -1; text-align: center; padding: 28px; color: var(--muted); background: var(--card);
+  border: 1px dashed var(--line); border-radius: 12px; }
+#parked { margin-top: 12px; font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#parked:empty { display: none; }
+#parked .chip button { border: 0; background: transparent; padding: 0 0 0 4px; color: var(--info); font-size: 11px; }
+
+/* ---------- tables */
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
 .scroll { overflow-x: auto; }
-.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12px; vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+th { color: var(--muted); font-weight: 500; background: var(--card2); white-space: nowrap; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tbody tr:hover td { background: var(--card2); }
+tr.total td { font-weight: 600; background: var(--card2); }
+td.when { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lvl { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; padding: 1px 6px; border-radius: 4px;
+  background: var(--chip); color: var(--muted); white-space: nowrap; }
+.lvl.warning { background: var(--warn-bg); color: var(--warn); }
+.lvl.error, .lvl.critical { background: var(--bad-bg); color: var(--bad); }
+.foot { padding: 8px 12px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 16px; }
+@media (min-width: 1100px) { .cols { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } }
+
 #toast { position: fixed; bottom: 16px; left: 16px; right: 16px; margin: auto; max-width: 520px; background: var(--text); color: var(--bg);
-  padding: 10px 14px; border-radius: 8px; display: none; z-index: 9; }
+  padding: 10px 14px; border-radius: 10px; display: none; z-index: 9; white-space: pre-line; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+footer { text-align: center; color: var(--faint); font-size: 12px; padding: 0 16px 24px; }
+footer a { color: inherit; }
 </style>
 </head>
 <body>
 <header>
-  <div>
-    <h1>Rig Status</h1>
-    <div class="muted" id="sub">loading…</div>
-  </div>
-  <div class="row">
-    <label class="muted" for="mode">Auto-heal</label>
-    <select id="mode"><option>off</option><option>dry_run</option><option>on</option></select>
-    <button id="recheck">Re-check now</button>
-    <button id="theme" title="Toggle theme">◐</button>
+  <div class="hwrap">
+    <div class="brand">
+      <img src="/favicon.svg" alt="">
+      <div>
+        <h1>Rig Status <small id="ver"></small></h1>
+        <div class="svc" id="sub"><span><i class="dot"></i>loading…</span></div>
+      </div>
+    </div>
+    <div class="controls">
+      <span class="seg-label">Auto-heal</span>
+      <div class="seg" id="mode" role="radiogroup" aria-label="Auto-heal mode">
+        <button data-mode="off" role="radio">off</button><button data-mode="dry_run" role="radio">dry run</button><button data-mode="on" role="radio">on</button>
+      </div>
+      <button id="recheck" title="Poll all rigs now">↻ Re-check</button>
+      <button id="theme" class="icon" title="Toggle theme" aria-label="Toggle theme">◐</button>
+    </div>
   </div>
 </header>
 <main>
   <div class="banner" id="hold"></div>
   <div class="tiles" id="tiles"></div>
-  <h2>Rigs</h2>
+
+  <h2>Rigs <span class="count" id="rigcount"></span></h2>
+  <div class="toolbar">
+    <div class="filters" id="filters"></div>
+    <input id="q" type="search" placeholder="Filter rigs…" aria-label="Filter rigs">
+  </div>
   <div class="grid" id="rigs"></div>
-  <div id="parked" class="muted" style="margin-top:10px;font-size:12px"></div>
+  <div id="parked" class="muted"></div>
+
   <h2>Economics</h2>
-  <div class="scroll"><table id="eco"></table></div>
-  <h2>Schedules</h2>
-  <div class="scroll"><table id="sched"></table></div>
-  <h2>Recent events</h2>
-  <div class="scroll"><table id="events"></table></div>
+  <div class="panel"><div class="scroll"><table id="eco"></table></div><div class="foot" id="prices" hidden></div></div>
+
+  <div class="cols">
+    <div>
+      <h2>Schedules</h2>
+      <div class="panel"><div class="scroll"><table id="sched"></table></div></div>
+    </div>
+    <div>
+      <h2>Recent events</h2>
+      <div class="panel"><div class="scroll"><table id="events"></table></div></div>
+    </div>
+  </div>
 </main>
-<div id="toast"></div>
+<footer>mimonade2 · <a href="/metrics">metrics</a> · <a href="/api/v1/status">API</a></footer>
+<div id="toast" role="status"></div>
 <script>
 "use strict";
 const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
 function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
 function fmtHash(h) {
   if (h == null) return "–";
@@ -105,6 +252,7 @@ function fmtHash(h) {
   for (const [n, f] of u) if (Math.abs(h) >= f) return (h / f).toFixed(2) + " " + n;
   return h.toFixed(0) + " H/s";
 }
+function hashParts(h) { const s = fmtHash(h), i = s.lastIndexOf(" "); return i < 0 ? [s, ""] : [s.slice(0, i), s.slice(i + 1)]; }
 function ago(ts) {
   if (!ts) return "–";
   let s = Math.max(0, Date.now() / 1000 - ts);
@@ -114,6 +262,8 @@ function ago(ts) {
   return Math.round(s / 86400) + "d";
 }
 const fmtTime = (ts) => ts ? new Date(ts * 1000).toLocaleString([], {month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit"}) : "–";
+const money = (x) => x == null ? "–" : x.toFixed(2);
+const EST = '<span class="est" title="estimated from network hashrate and block reward (pool has no API)">est.</span>';
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = "none", 5000); }
 
 async function api(method, path, body) {
@@ -132,9 +282,10 @@ async function api(method, path, body) {
   return j;
 }
 
+const LABEL = {start: "Start", stop: "Stop", power_cycle: "Hard restart", soft_reboot: "Reboot", miner_restart: "Restart miner"};
 async function act(rig, action) {
   const destructive = ["stop", "power_cycle", "power_off", "soft_reboot"].includes(action);
-  if (destructive && !confirm(action + " on " + rig + "?")) return;
+  if (destructive && !confirm((LABEL[action] || action) + " on " + rig + "?")) return;
   try {
     const r = await api("POST", "/api/v1/rigs/" + encodeURIComponent(rig) + "/actions/" + action);
     toast(r.results.map((x) => x.rig + ": " + x.action + " – " + x.detail).join("\n"));
@@ -148,113 +299,253 @@ async function mute(rig, on) {
   } catch (e) { toast("⛔ " + e.message); }
   load();
 }
-
-function rigCard(r) {
-  const plug = r.plug || {}, m = r.miner || {}, eco = r.economics || {};
-  const pct = r.target && r.hashrate != null ? Math.min(100, 100 * r.hashrate / r.target) : null;
-  const temps = (m.gpus || []).map((g) => g.temp).filter((t) => t != null);
-  const inc = r.incident;
-  const b = r.budget || {};
-  const chips = [];
-  if (!r.desired_on) chips.push('<span class="chip">stopped on purpose</span>');
-  if (r.protected) chips.push('<span class="chip">no auto-heal</span>');
-  if (r.muted) chips.push('<span class="chip">muted</span>');
-  if (r.busy) chips.push('<span class="chip">action running…</span>');
-  if (inc) chips.push('<span class="chip alert">incident ' + esc(inc.level) + " · " + esc(inc.steps.join(", ") || "no actions yet") + "</span>");
-  if (r.hash_source === "hive") chips.push('<span class="chip">hash via Hive</span>');
-  const la = r.last_action;
-  return '<div class="rig ' + esc(r.condition) + '">' +
-    '<div class="top"><span class="name">' + esc(r.name) + '</span><span class="cond ' + esc(r.condition) + '">' + esc(r.condition) + " · " + ago(r.condition_since) + "</span></div>" +
-    '<div class="detail">' + esc(r.detail) + "</div>" +
-    (pct != null ? '<div class="bar" title="hashrate vs target"><i style="width:' + pct.toFixed(0) + '%"></i></div>' : "") +
-    '<div class="kv">' +
-      "<b>Hash</b><span>" + fmtHash(r.hashrate) + (r.target ? " / " + fmtHash(r.target) : "") + " " + esc(r.coin || "") + "</span>" +
-      "<b>Power</b><span>" + (plug.power != null ? plug.power.toFixed(0) + " W · " + (plug.voltage ?? "–") + " V" : "–") + (plug.ok ? " · relay " + (plug.relay ? "ON" : "OFF") : (r.has_plug ? " · plug unreachable" : "")) + "</span>" +
-      "<b>GPUs</b><span>" + ((m.gpus || []).length || "–") + (temps.length ? " · max " + Math.max(...temps) + " °C" : "") + "</span>" +
-      "<b>Miner</b><span>" + esc((m.miner || "–") + " " + (m.version || "")) + (m.uptime_s ? " · up " + ago(Date.now() / 1000 - m.uptime_s) : "") + "</span>" +
-      "<b>Pool</b><span>" + esc((r.pool || "–").split(":")[0]) + "</span>" +
-      "<b>Budget</b><span>miner " + (b.miner_restart ?? "–") + " · soft " + (b.soft_reboot ?? "–") + " · hard " + (b.power_cycle ?? "–") + "</span>" +
-      (eco.profit_fiat != null ? "<b>Profit/day</b><span>" + eco.profit_fiat.toFixed(2) + "</span>" : "") +
-      (la ? "<b>Last action</b><span>" + esc(la.action) + " (" + esc(la.source) + ") " + ago(la.ts) + " ago</span>" : "") +
-    "</div>" +
-    '<div class="chips">' + chips.join("") + "</div>" +
-    '<div class="actions">' +
-      '<button onclick="act(\'' + esc(r.name) + '\',\'start\')">Start</button>' +
-      '<button class="danger" onclick="act(\'' + esc(r.name) + '\',\'stop\')">Stop</button>' +
-      '<button class="danger" onclick="act(\'' + esc(r.name) + '\',\'power_cycle\')">Hard restart</button>' +
-      '<button class="danger" onclick="act(\'' + esc(r.name) + '\',\'soft_reboot\')">Reboot</button>' +
-      '<button onclick="act(\'' + esc(r.name) + '\',\'miner_restart\')">Restart miner</button>' +
-      '<button onclick="mute(\'' + esc(r.name) + '\',' + (!r.muted) + ')">' + (r.muted ? "Unmute" : "Mute 4h") + "</button>" +
-      '<button onclick="park(\'' + esc(r.name) + '\')">Park</button>' +
-    "</div></div>";
-}
-
-function tile(k, v) { return '<div class="tile"><div class="v">' + v + '</div><div class="k">' + esc(k) + "</div></div>"; }
-
-async function load() {
-  let d;
-  try { d = await api("GET", "/api/v1/status"); } catch (e) { $("#sub").textContent = "error: " + e.message; return; }
-  const f = d.fleet, c = f.counts || {};
-  $("#sub").textContent = "v" + d.version + " · last poll " + ago(d.last_poll) + " ago · Hive " +
-    (d.hive.enabled ? (d.hive.up ? "up" : "DOWN – monitoring continues locally") : "off") +
-    " · AI " + (d.ai.enabled ? d.ai.provider : "off") + " · Telegram " + (d.telegram ? "on" : "off");
-  $("#mode").value = d.autoheal.mode;
-  const hold = $("#hold");
-  hold.style.display = d.autoheal.hold ? "block" : "none";
-  hold.textContent = d.autoheal.hold ? "Auto-heal paused: " + d.autoheal.hold : "";
-  const down = (c.miner_down || 0) + (c.hung || 0) + (c.no_power || 0) + (c.relay_off || 0);
-  $("#tiles").innerHTML =
-    tile("mining OK", c.ok || 0) + tile("degraded", c.degraded || 0) + tile("down", down) +
-    tile("stopped on purpose", c.off_intended || 0) +
-    Object.entries(f.hashrate_by_coin || {}).map(([coin, h]) => tile(coin + " hashrate", fmtHash(h))).join("") +
-    tile("power", (f.power_w || 0).toFixed(0) + " W") +
-    (f.profit_per_day != null ? tile("profit/day (" + (f.fiat || "") + ")", f.profit_per_day.toFixed(2)) : "");
-  $("#rigs").innerHTML = d.rigs.map(rigCard).join("");
-  const parked = d.parked || [];
-  $("#parked").innerHTML = parked.length
-    ? "💤 Parked (" + parked.length + "): " + parked.map((n) =>
-        esc(n) + ' <button style="padding:1px 6px" onclick="unpark(\'' + esc(n) + '\')">restore</button>').join(" &nbsp; ")
-    : "";
-
-  const ecoRows = d.rigs.filter((r) => r.economics).map((r) => {
-    const e = r.economics, n = (x, p = 2) => x == null ? "–" : x.toFixed(p);
-    return "<tr><td>" + esc(r.name) + "</td><td>" + esc(e.coin || "") + '</td><td class="num">' + n(e.revenue_coin, 4) +
-      '</td><td class="num">' + n(e.revenue_fiat) + '</td><td class="num">' + n(e.cost_fiat) + '</td><td class="num">' + n(e.profit_fiat) +
-      '</td><td class="num">' + (e.uptime_24h == null ? "–" : (100 * e.uptime_24h).toFixed(1) + "%") +
-      '</td><td class="num">' + (e.uptime_7d == null ? "–" : (100 * e.uptime_7d).toFixed(1) + "%") + "</td></tr>";
-  }).join("");
-  const prices = Object.entries(d.prices || {}).map(([c, p]) => esc(c) + " " + p.toPrecision(4)).join(" · ");
-  $("#eco").innerHTML = "<tr><th>Rig</th><th>Coin</th><th>Coins/day</th><th>Revenue/day</th><th>Power cost/day</th><th>Profit/day</th><th>Uptime 24h</th><th>Uptime 7d</th></tr>" +
-    (ecoRows || '<tr><td colspan="8" class="muted">no data yet</td></tr>') +
-    (prices ? '<tr><td colspan="8" class="muted">prices: ' + prices + "</td></tr>" : "");
-
-  $("#sched").innerHTML = "<tr><th>#</th><th>Action</th><th>When</th><th>Days</th><th>Rigs</th><th>Next run</th><th></th></tr>" +
-    (d.schedules.map((s) => "<tr><td>" + s.id + "</td><td>" + esc(s.action) + "</td><td>" + esc(s.at) + "</td><td>" + esc(s.once ? "once" : s.days) +
-      "</td><td>" + esc(s.rigs.join(", ")) + "</td><td>" + fmtTime(s.next_run) + '</td><td><button onclick="rmSched(' + s.id + ')">remove</button></td></tr>').join("") ||
-      '<tr><td colspan="7" class="muted">no schedules</td></tr>');
-
-  try {
-    const ev = await api("GET", "/api/v1/events?limit=40");
-    $("#events").innerHTML = "<tr><th>Time</th><th>Rig</th><th>Kind</th><th>Message</th></tr>" +
-      ev.map((e) => "<tr><td>" + fmtTime(e.ts) + "</td><td>" + esc(e.rig || "–") + "</td><td>" + esc(e.kind) + "</td><td>" + esc(e.message) + "</td></tr>").join("");
-  } catch (e) { /* events optional */ }
-}
 async function rmSched(id) { if (!confirm("Remove schedule #" + id + "?")) return; try { await api("DELETE", "/api/v1/schedules/" + id); } catch (e) { toast("⛔ " + e.message); } load(); }
 async function park(rig) { if (!confirm("Park " + rig + "? It will be hidden from monitoring and alerts until restored.")) return; try { await api("POST", "/api/v1/rigs/" + encodeURIComponent(rig) + "/hide"); toast(rig + " parked"); } catch (e) { toast("⛔ " + e.message); } load(); }
 async function unpark(rig) { try { await api("POST", "/api/v1/rigs/" + encodeURIComponent(rig) + "/unhide"); toast(rig + " restored"); } catch (e) { toast("⛔ " + e.message); } load(); }
 
-$("#mode").addEventListener("change", async (e) => {
-  try { await api("POST", "/api/v1/autoheal", {mode: e.target.value}); toast("auto-heal: " + e.target.value); } catch (err) { toast("⛔ " + err.message); }
-  load();
+// ---------------------------------------------------------------- rig cards
+const BAD = ["miner_down", "hung", "no_power", "relay_off"];
+const group = (c) => c === "ok" ? "ok" : BAD.includes(c) ? "down" : ["degraded", "booting"].includes(c) ? "degraded" : c === "off_intended" ? "stopped" : "other";
+const SEVERITY = {down: 0, degraded: 1, other: 2, ok: 3, stopped: 4};
+const COND_LABEL = {ok: "mining", off_intended: "stopped", miner_down: "miner down", no_power: "no power", relay_off: "relay off"};
+const btn = (rig, a, label, cls) => '<button data-rig="' + esc(rig) + '" data-act="' + a + '"' + (cls ? ' class="' + cls + '"' : "") + ">" + label + "</button>";
+function pips(left, max) {
+  if (left == null) return "–";
+  max = Math.max(max || 0, left);
+  let s = '<span class="pips" title="' + left + " left today\">";
+  for (let i = 0; i < max; i++) s += i < left ? "<i></i>" : '<i class="used"></i>';
+  return s + "</span>";
+}
+const budgetMax = {};
+
+function rigCard(r) {
+  const plug = r.plug || {}, m = r.miner || {}, eco = r.economics || {}, b = r.budget || {};
+  for (const k of ["miner_restart", "soft_reboot", "power_cycle"]) budgetMax[k] = Math.max(budgetMax[k] || 0, b[k] ?? 0);
+  const pct = r.target && r.hashrate != null ? 100 * r.hashrate / r.target : null;
+  const gpus = m.gpus || [];
+  const temps = gpus.map((g) => g.temp).filter((t) => t != null);
+  const inc = r.incident, la = r.last_action;
+  const chips = [];
+  if (!r.desired_on) chips.push('<span class="chip">stopped on purpose</span>');
+  if (r.protected) chips.push('<span class="chip">no auto-heal</span>');
+  if (r.muted) chips.push('<span class="chip">🔕 muted</span>');
+  if (r.busy) chips.push('<span class="chip info">action running…</span>');
+  if (inc) chips.push('<span class="chip alert">incident ' + esc(inc.level) + " · " + esc(inc.steps.join(", ") || "no actions yet") + "</span>");
+  if (r.hash_source === "hive") chips.push('<span class="chip">hash via Hive</span>');
+  const [hv, hu] = hashParts(r.hashrate);
+  const pctCol = pct == null ? "" : pct >= 95 ? "var(--ok)" : pct >= 70 ? "var(--warn)" : "var(--bad)";
+  const power = plug.power != null ? plug.power.toFixed(0) + " W" + (plug.voltage != null ? " · " + plug.voltage + " V" : "") : "–";
+  const relay = plug.ok ? " · relay " + (plug.relay ? "on" : "<span class=\"neg\">off</span>") : (r.has_plug ? ' · <span class="neg">plug unreachable</span>' : "");
+  const gpuCells = gpus.map((g, i) => {
+    const t = g.temp, cls = t == null ? "na" : t >= 80 ? "hot" : t >= 70 ? "warm" : "";
+    const tip = "GPU " + (g.idx ?? i) + (g.name ? " " + g.name : "") + (g.hashrate != null ? "\n" + fmtHash(g.hashrate) : "") +
+      (t != null ? "\n" + t + " °C" : "") + (g.fan != null ? " · fan " + g.fan + "%" : "") + (g.power != null ? " · " + g.power.toFixed(0) + " W" : "");
+    return '<span class="gpu ' + cls + '" title="' + esc(tip) + '">' + (t != null ? Math.round(t) + "°" : "–") + "</span>";
+  }).join("");
+  const n = r.name;
+  return '<div class="rig ' + esc(r.condition) + '">' +
+    '<div class="body">' +
+      '<div class="top"><span class="name">' + esc(n) + '</span><span class="cond"><i class="dot"></i>' +
+        esc(COND_LABEL[r.condition] || r.condition.replace(/_/g, " ")) + " · " + ago(r.condition_since) + "</span></div>" +
+      '<div class="detail">' + esc(r.detail) + "</div>" +
+      '<div class="hash"><span class="big">' + hv + " <small>" + esc(hu) + (r.coin ? " " + esc(r.coin) : "") + "</small></span>" +
+        (pct != null ? '<span class="pct" style="color:' + pctCol + '">' + pct.toFixed(0) + "% of " + fmtHash(r.target) + "</span>"
+                     : (r.target ? '<span class="pct muted">target ' + fmtHash(r.target) + "</span>" : "")) + "</div>" +
+      (pct != null ? '<div class="bar" title="hashrate vs target"><i style="width:' + Math.min(100, pct).toFixed(0) + "%;background:" + pctCol + '"></i></div>' : '<div style="height:12px"></div>') +
+      '<div class="kv">' +
+        "<b>Power</b><span>" + power + relay + "</span>" +
+        "<b>Miner</b><span>" + esc((m.miner || "–") + " " + (m.version || "")) + (m.uptime_s ? " · up " + ago(Date.now() / 1000 - m.uptime_s) : "") + "</span>" +
+        "<b>Pool</b><span>" + esc((r.pool || "–").split(":")[0]) + "</span>" +
+        "<b>GPUs</b><span>" + (gpus.length || "–") + (temps.length ? " · max " + Math.max(...temps) + " °C" : "") + "</span>" +
+        (eco.profit_fiat != null ? "<b>Profit/day</b><span class=\"" + (eco.profit_fiat < 0 ? "neg" : "pos") + "\">" + money(eco.profit_fiat) + (eco.revenue_source === "network" ? EST : "") + "</span>" : "") +
+        "<b>Budget</b><span>miner" + pips(b.miner_restart, budgetMax.miner_restart) + " &nbsp;soft" + pips(b.soft_reboot, budgetMax.soft_reboot) +
+          " &nbsp;hard" + pips(b.power_cycle, budgetMax.power_cycle) + "</span>" +
+        (la ? "<b>Last action</b><span>" + esc(la.action) + " (" + esc(la.source) + ") " + ago(la.ts) + " ago</span>" : "") +
+      "</div>" +
+      (gpuCells ? '<div class="gpus">' + gpuCells + "</div>" : "") +
+      '<div class="chips">' + chips.join("") + "</div>" +
+    "</div>" +
+    '<div class="actions">' +
+      (r.desired_on ? btn(n, "miner_restart", "↻ Restart miner") : btn(n, "start", "▶ Start")) +
+      '<button data-rig="' + esc(n) + '" data-mute="' + (!r.muted) + '">' + (r.muted ? "Unmute" : "Mute 4h") + "</button>" +
+      '<span class="sp"></span>' +
+      '<details class="more"><summary>More ▾</summary><div class="menu">' +
+        (r.desired_on ? btn(n, "start", "▶ Start") : btn(n, "miner_restart", "↻ Restart miner")) +
+        btn(n, "soft_reboot", "⟳ Reboot", "danger") + btn(n, "power_cycle", "⚡ Hard restart", "danger") +
+        btn(n, "stop", "■ Stop", "danger") + "<hr>" +
+        '<button data-rig="' + esc(n) + '" data-park="1">💤 Park</button>' +
+      "</div></details>" +
+    "</div></div>";
+}
+
+// ---------------------------------------------------------------- tiles
+function tile(k, v, s, cls) {
+  return '<div class="tile' + (cls ? " " + cls : "") + '"><div class="k">' + esc(k) + '</div><div class="v">' + v + "</div>" + (s ? '<div class="s">' + s + "</div>" : "") + "</div>";
+}
+function healthTile(c, total) {
+  const down = BAD.reduce((a, k) => a + (c[k] || 0), 0);
+  const deg = (c.degraded || 0) + (c.booting || 0);
+  const parts = [["ok", c.ok || 0, "var(--ok)", "mining"], ["deg", deg, "var(--warn)", "degraded"], ["down", down, "var(--bad)", "down"],
+                 ["off", c.off_intended || 0, "var(--off)", "stopped"]];
+  const other = total - parts.reduce((a, p) => a + p[1], 0);
+  if (other > 0) parts.push(["other", other, "var(--faint)", "unknown"]);
+  const bar = parts.filter((p) => p[1]).map((p) => '<i style="flex:' + p[1] + ";background:" + p[2] + '" title="' + p[3] + ": " + p[1] + '"></i>').join("");
+  const legend = parts.filter((p) => p[1] || p[0] !== "other").map((p) =>
+    '<span><i class="dot" style="background:' + p[2] + '"></i>' + p[3] + " <b>" + p[1] + "</b></span>").join("");
+  return '<div class="tile health"><div class="k">Fleet health</div><div class="v">' + (c.ok || 0) + " <small>of " + total + " mining</small></div>" +
+    '<div class="stack">' + bar + '</div><div class="legend">' + legend + "</div></div>";
+}
+
+// ---------------------------------------------------------------- state + render
+let last = null, filter = store("m2filter") || "all", query = "";
+
+function renderRigs() {
+  if (!last) return;
+  const rigs = last.rigs.slice().sort((a, b) => SEVERITY[group(a.condition)] - SEVERITY[group(b.condition)]);
+  const counts = {all: rigs.length, down: 0, degraded: 0, ok: 0, stopped: 0};
+  for (const r of rigs) { const g = group(r.condition); if (g in counts) counts[g]++; }
+  const problems = counts.down + counts.degraded;
+  const F = [["all", "All", counts.all], ["problems", "Problems", problems], ["ok", "Mining", counts.ok], ["stopped", "Stopped", counts.stopped]];
+  $("#filters").innerHTML = F.map(([k, l, n]) => '<button data-filter="' + k + '" class="' + (filter === k ? "on" : "") + '">' + l + "<b>" + n + "</b></button>").join("");
+  const q = query.trim().toLowerCase();
+  const shown = rigs.filter((r) => {
+    const g = group(r.condition);
+    if (filter === "problems" && g !== "down" && g !== "degraded") return false;
+    if (filter === "ok" && g !== "ok") return false;
+    if (filter === "stopped" && g !== "stopped") return false;
+    return !q || (r.name + " " + (r.coin || "") + " " + (r.condition || "") + " " + (r.detail || "")).toLowerCase().includes(q);
+  });
+  $("#rigcount").textContent = shown.length === rigs.length ? rigs.length : shown.length + " / " + rigs.length;
+  // keep an open "More" menu open across refreshes
+  const open = document.querySelector("details.more[open] [data-rig]");
+  const openRig = open && open.dataset.rig;
+  $("#rigs").innerHTML = shown.map(rigCard).join("") ||
+    '<div class="empty">' + (rigs.length ? (filter === "problems" && !q ? "🎉 No problems – everything is mining." : "No rigs match.") : "No rigs configured.") + "</div>";
+  if (openRig) for (const d of document.querySelectorAll("details.more")) if (d.querySelector('[data-rig="' + CSS.escape(openRig) + '"]')) d.open = true;
+  document.title = (problems ? "(" + problems + ") " : "") + "Rig Status";
+}
+
+function svc(label, state, text) { return '<span><i class="dot ' + state + '"></i>' + esc(label) + (text ? " " + esc(text) : "") + "</span>"; }
+function renderSub() {
+  if (!last) return;
+  const d = last, stale = !d.last_poll || Date.now() / 1000 - d.last_poll > 300;
+  $("#sub").innerHTML =
+    '<span><i class="dot ' + (stale ? "stale" : "live") + '"></i>polled ' + ago(d.last_poll) + " ago</span>" +
+    (d.hive.enabled ? svc("Hive", d.hive.up ? "ok" : "bad", d.hive.up ? "" : "down – local monitoring continues") : svc("Hive", "", "off")) +
+    svc("AI", d.ai.enabled ? "ok" : "", d.ai.enabled ? d.ai.provider : "off") +
+    svc("Telegram", d.telegram ? "ok" : "", d.telegram ? "" : "off");
+}
+
+async function load() {
+  const evReq = api("GET", "/api/v1/events?limit=40").catch(() => null);   // events are optional
+  let d;
+  try { d = await api("GET", "/api/v1/status"); }
+  catch (e) { $("#sub").innerHTML = svc("error:", "bad", e.message); return; }
+  last = d;
+  const f = d.fleet, c = f.counts || {};
+  $("#ver").textContent = "mimonade2 v" + d.version;
+  renderSub();
+  for (const b of document.querySelectorAll("#mode button")) {
+    const on = b.dataset.mode === d.autoheal.mode;
+    b.classList.toggle("on", on); b.setAttribute("aria-checked", on);
+  }
+  const hold = $("#hold");
+  hold.style.display = d.autoheal.hold ? "block" : "none";
+  hold.textContent = d.autoheal.hold ? "⏸ Auto-heal paused: " + d.autoheal.hold : "";
+
+  const fiat = f.fiat || "";
+  const coins = Object.entries(f.hashrate_by_coin || {});
+  const watts = f.power_w || 0;
+  $("#tiles").innerHTML =
+    healthTile(c, d.rigs.length) +
+    coins.map(([coin, h]) => { const [v, u] = hashParts(h); return tile(coin + " hashrate", v + " <small>" + esc(u) + "</small>"); }).join("") +
+    tile("Power draw", (watts >= 10000 ? (watts / 1000).toFixed(2) + " <small>kW</small>" : watts.toFixed(0) + " <small>W</small>"),
+         (watts * 24 / 1000).toFixed(1) + " kWh/day") +
+    (f.profit_per_day != null
+      ? tile("Profit / day", '<span class="' + (f.profit_per_day < 0 ? "neg" : "") + '">' + money(f.profit_per_day) + "</span> <small>" + esc(fiat) + "</small>",
+             f.revenue_per_day != null ? "revenue " + money(f.revenue_per_day) + " " + esc(fiat) : "")
+      : "");
+  renderRigs();
+
+  const parked = d.parked || [];
+  $("#parked").innerHTML = parked.length
+    ? "<span>💤 Parked (" + parked.length + "):</span>" + parked.map((n) =>
+        '<span class="chip">' + esc(n) + '<button data-unpark="' + esc(n) + '">restore</button></span>').join("")
+    : "";
+
+  const ecoRigs = d.rigs.filter((r) => r.economics);
+  const n = (x, p = 2) => x == null ? "–" : x.toFixed(p);
+  const pc = (x) => x == null ? "–" : (100 * x).toFixed(1) + "%";
+  const sum = (k) => { const v = ecoRigs.map((r) => r.economics[k]).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) : null; };
+  const ecoRows = ecoRigs.map((r) => {
+    const e = r.economics;
+    const est = e.revenue_source === "network" ? EST : "";
+    return "<tr><td>" + esc(r.name) + "</td><td>" + esc(e.coin || "") + '</td><td class="num">' + est + n(e.revenue_coin, 4) +
+      '</td><td class="num">' + (e.revenue_fiat != null ? est : "") + n(e.revenue_fiat) + '</td><td class="num">' + n(e.cost_fiat) +
+      '</td><td class="num ' + (e.profit_fiat < 0 ? "neg" : "") + '">' + n(e.profit_fiat) +
+      '</td><td class="num">' + pc(e.uptime_24h) + '</td><td class="num">' + pc(e.uptime_7d) + "</td></tr>";
+  }).join("");
+  const tp = sum("profit_fiat");
+  $("#eco").innerHTML = '<thead><tr><th>Rig</th><th>Coin</th><th class="num">Coins/day</th><th class="num">Revenue/day</th><th class="num">Power cost/day</th>' +
+    '<th class="num">Profit/day</th><th class="num">Uptime 24h</th><th class="num">Uptime 7d</th></tr></thead><tbody>' +
+    (ecoRows || '<tr><td colspan="8" class="muted">no data yet</td></tr>') + "</tbody>" +
+    (ecoRigs.length > 1 ? '<tfoot><tr class="total"><td>Total' + (fiat ? " (" + esc(fiat) + ")" : "") + '</td><td></td><td></td><td class="num">' + n(sum("revenue_fiat")) +
+      '</td><td class="num">' + n(sum("cost_fiat")) + '</td><td class="num ' + (tp < 0 ? "neg" : "") + '">' + n(tp) + "</td><td></td><td></td></tr></tfoot>" : "");
+  const prices = Object.entries(d.prices || {}).map(([c, p]) => esc(c) + " <b>" + p.toPrecision(4) + "</b>").join(" · ");
+  const estNote = ecoRigs.some((r) => r.economics.revenue_source === "network")
+    ? " · <b>est.</b> = estimated from network hashrate × block reward (no pool API)" : "";
+  $("#prices").hidden = !prices && !estNote;
+  $("#prices").innerHTML = (prices ? "Prices" + (fiat ? " (" + esc(fiat) + ")" : "") + ": " + prices : "") + estNote;
+
+  $("#sched").innerHTML = "<thead><tr><th>#</th><th>Action</th><th>When</th><th>Days</th><th>Rigs</th><th>Next run</th><th></th></tr></thead><tbody>" +
+    (d.schedules.map((s) => "<tr><td>" + s.id + "</td><td>" + esc(s.action) + "</td><td>" + esc(s.at) + "</td><td>" + esc(s.once ? "once" : s.days) +
+      "</td><td>" + esc(s.rigs.join(", ")) + '</td><td class="when">' + fmtTime(s.next_run) + '</td><td><button data-rmsched="' + s.id + '">remove</button></td></tr>').join("") ||
+      '<tr><td colspan="7" class="muted">no schedules</td></tr>') + "</tbody>";
+
+  const ev = await evReq;
+  if (ev) {
+    $("#events").innerHTML = "<thead><tr><th>Time</th><th>Rig</th><th>Event</th><th>Message</th></tr></thead><tbody>" +
+      (ev.map((e) => '<tr><td class="when">' + fmtTime(e.ts) + "</td><td>" + esc(e.rig || "–") + '</td><td><span class="lvl ' + esc(e.level) + '">' + esc(e.kind) +
+        "</span></td><td>" + esc(e.message) + "</td></tr>").join("") || '<tr><td colspan="4" class="muted">no events</td></tr>') + "</tbody>";
+  }
+}
+
+// ---------------------------------------------------------------- events
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button");
+  if (!t) {
+    // click outside closes open menus
+    for (const d of document.querySelectorAll("details.more[open]")) if (!d.contains(e.target)) d.open = false;
+    return;
+  }
+  const ds = t.dataset;
+  if (ds.act) { t.closest("details")?.removeAttribute("open"); act(ds.rig, ds.act); }
+  else if (ds.mute) mute(ds.rig, ds.mute === "true");
+  else if (ds.park) { t.closest("details")?.removeAttribute("open"); park(ds.rig); }
+  else if (ds.unpark) unpark(ds.unpark);
+  else if (ds.rmsched) rmSched(ds.rmsched);
+  else if (ds.filter) { filter = ds.filter; store("m2filter", filter); renderRigs(); }
+  else if (ds.mode) {
+    if (t.classList.contains("on")) return;
+    (async () => {
+      try { await api("POST", "/api/v1/autoheal", {mode: ds.mode}); toast("auto-heal: " + ds.mode); } catch (err) { toast("⛔ " + err.message); }
+      load();
+    })();
+  }
 });
-$("#recheck").addEventListener("click", async () => { try { await api("POST", "/api/v1/poll"); } catch (e) { toast("⛔ " + e.message); } load(); });
+$("#q").addEventListener("input", (e) => { query = e.target.value; renderRigs(); });
+$("#recheck").addEventListener("click", async (e) => {
+  const b = e.currentTarget; b.disabled = true;
+  try { await api("POST", "/api/v1/poll"); } catch (err) { toast("⛔ " + err.message); }
+  await load(); b.disabled = false;
+});
 $("#theme").addEventListener("click", () => {
   const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   const next = cur === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = next; store("m2theme", next);
 });
 const savedTheme = store("m2theme"); if (savedTheme) document.documentElement.dataset.theme = savedTheme;
-load(); setInterval(load, 15000);
+load(); setInterval(load, 15000); setInterval(renderSub, 5000);
 </script>
 </body>
 </html>

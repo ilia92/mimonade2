@@ -175,7 +175,7 @@ def overview() -> dict:
     b.add(stat("Stopped on purpose", [t(cnt % "off_intended", instant=True)], thresholds=NEUTRAL), 3, 4)
     b.add(stat("Fleet power", [t("sum(mimonade2_rig_power_watts)", instant=True)], unit="watt", decimals=0), 3, 4)
     b.add(stat("Profit / day", [t("sum(mimonade2_rig_profit_per_day)", instant=True)], unit="currencyEUR",
-               decimals=2, desc="Revenue (pool payouts, or manual estimate) minus electricity at current draw. "
+               decimals=2, desc="Revenue (pool payouts, manual, or network estimate) minus electricity at current draw. "
                                 "Currency follows economics.fiat."), 3, 4)
     b.add(stat("Auto-heal", [t('max by (mode) (mimonade2_autoheal_mode == 1)', "{{mode}}", instant=True)],
                text_mode="name", thresholds=NEUTRAL, color_mode="none"), 3, 4)
@@ -274,7 +274,8 @@ def rig_detail() -> dict:
 def economics() -> dict:
     b = Board("Mining economics", "mimonade2-economics",
               "mimonade2: revenue, electricity cost and profit. Revenue uses pool payouts (7-day average) split by "
-              "hashrate share, or economics.manual_revenue for pools without an API.")
+              "hashrate share; for pools without an API, economics.manual_revenue or an estimate from network "
+              "hashrate x block reward (WhatToMine). Amounts in EUR (economics.fiat).")
     b.var_query("coin", "label_values(mimonade2_coin_price, coin)", "Coin", multi=True, include_all=True)
     b.row("Today")
     b.add(stat("Revenue / day", [t("sum(mimonade2_rig_revenue_per_day)", instant=True)], unit="currencyEUR",
