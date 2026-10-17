@@ -45,7 +45,23 @@ sed "s/^User=.*/User=$RUN_USER/; s/^Group=.*/Group=$(id -gn "$RUN_USER")/" \
   "$SRC/deploy/mimonade2.service" > /etc/systemd/system/mimonade2.service
 systemctl daemon-reload
 
-(cd "$DEST" && sudo -u "$RUN_USER" python3 -m mimonade2 --config /etc/mimonade2/config.yaml check-config) || {
+# Check the config as the service will see it: as RUN_USER, with the secrets from the env file
+# (systemd's EnvironmentFile=). Exported in a subshell and kept by sudo, so they never appear in argv.
+(
+  cd "$DEST"
+  names=()
+  if [[ -f /etc/mimonade2/mimonade2.env ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      [[ "$line" =~ ^[[:space:]]*(#|\;|$) ]] && continue
+      [[ "$line" =~ ^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || continue
+      k="${BASH_REMATCH[1]}" v="${BASH_REMATCH[2]}"
+      if [[ "$v" =~ ^\"(.*)\"$ || "$v" =~ ^\'(.*)\'$ ]]; then v="${BASH_REMATCH[1]}"; fi
+      export "$k=$v"; names+=("$k")
+    done < /etc/mimonade2/mimonade2.env
+  fi
+  keep=$(IFS=,; echo "${names[*]}")
+  sudo -u "$RUN_USER" ${keep:+--preserve-env="$keep"} python3 -m mimonade2 --config /etc/mimonade2/config.yaml check-config
+) || {
   echo "config invalid - fix /etc/mimonade2/config.yaml, then: systemctl enable --now mimonade2"; exit 1; }
 
 if systemctl is-active --quiet mimonade2; then
