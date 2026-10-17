@@ -84,8 +84,8 @@ ai:                                    # L2; "none" skips straight to Telegram e
 
 economics:
   enabled: true
-  fiat: usd
-  tariff_per_kwh: 0.0                  # set your electricity price to get real profit
+  fiat: eur
+  tariff_per_kwh: 0.1335                 # set your electricity price to get real profit
   interval_s: 900
   price_ids: {}                        # coin symbol -> CoinGecko id, e.g. {ABC: abc-coin}
   algo_coins: {}                       # miner algorithm -> coin symbol overrides

@@ -67,8 +67,8 @@ def render(app) -> str:
     w = Writer()
     cfg = app.cfg
     states = app.poller.snapshot()
-    eco = app.economics.snapshot() if app.economics else {"rigs": {}, "prices": {}, "pools": [], "fiat": "usd"}
-    fiat = eco.get("fiat", "usd")
+    eco = app.economics.snapshot() if app.economics else {"rigs": {}, "prices": {}, "pools": [], "fiat": "eur"}
+    fiat = eco.get("fiat", "eur")
 
     def g(name, help_, labels, value, typ="gauge"):
         w.metric(P + name, help_, typ)

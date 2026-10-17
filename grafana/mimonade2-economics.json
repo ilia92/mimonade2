@@ -106,7 +106,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "currencyUSD",
+          "unit": "currencyEUR",
           "decimals": 2,
           "mappings": [],
           "color": {
@@ -165,7 +165,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "currencyUSD",
+          "unit": "currencyEUR",
           "decimals": 2,
           "mappings": [],
           "color": {
@@ -224,7 +224,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "currencyUSD",
+          "unit": "currencyEUR",
           "decimals": 2,
           "mappings": [],
           "color": {
@@ -347,7 +347,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "currencyUSD",
+          "unit": "currencyEUR",
           "min": null,
           "max": null,
           "mappings": [],
@@ -412,7 +412,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "currencyUSD",
+          "unit": "currencyEUR",
           "min": 0,
           "max": null,
           "color": {
@@ -504,7 +504,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "currencyUSD",
+          "unit": "currencyEUR",
           "min": null,
           "max": null,
           "color": {
