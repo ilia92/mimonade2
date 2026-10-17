@@ -66,7 +66,8 @@ def scan_text(name: str, text: str, deny: list[str]) -> list[str]:
 
 
 def git(*args) -> str:
-    return subprocess.run(["git", *args], capture_output=True, text=True, cwd=ROOT).stdout
+    return subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          cwd=ROOT).stdout
 
 
 def staged_files() -> list[str]:
@@ -104,7 +105,9 @@ def main():
             for f in git("ls-tree", "-r", "--name-only", rev).splitlines():
                 if f == SELF:
                     continue
-                hits += scan_text(f"{rev[:8]}:{f}", git("show", f"{rev}:{f}"), deny)
+                content = git("show", f"{rev}:{f}")
+                if "\0" not in content:    # skip binary files (images)
+                    hits += scan_text(f"{rev[:8]}:{f}", content, deny)
     else:
         files = git("ls-files").splitlines() if a.all else staged_files()
         for f in files:
@@ -112,7 +115,8 @@ def main():
                 continue
             content = git("show", f":{f}") if not a.all else open(os.path.join(ROOT, f), encoding="utf-8",
                                                                    errors="replace").read()
-            hits += scan_text(f, content, deny)
+            if "\0" not in content:        # skip binary files (images)
+                hits += scan_text(f, content, deny)
     if hits:
         print("pii-guard: possible secrets / personal data found:", file=sys.stderr)
         for h in sorted(set(hits)):

@@ -290,7 +290,7 @@ class App:
             tot["rev"] += rev or 0
             tot["cost"] += cost or 0
             up = e.get("uptime_24h")
-            rev_s = "-" if rev is None else f"{rev:.2f}"
+            rev_s = "-" if rev is None else f"{rev:.2f}" + (" (est.)" if e.get("revenue_source") == "network" else "")
             cost_s = "-" if cost is None else f"{cost:.2f}"
             up_s = "-" if up is None else f"{100 * up:.0f}%"
             lines.append(f"{esc(name)} {e.get('coin') or ''}: rev {rev_s} · cost {cost_s} · uptime24h {up_s}")

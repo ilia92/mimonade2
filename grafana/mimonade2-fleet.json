@@ -363,7 +363,7 @@
     {
       "type": "stat",
       "title": "Profit / day",
-      "description": "Revenue (pool payouts, or manual estimate) minus electricity at current draw. Currency follows economics.fiat.",
+      "description": "Revenue (pool payouts, manual, or network estimate) minus electricity at current draw. Currency follows economics.fiat.",
       "targets": [
         {
           "expr": "sum(mimonade2_rig_profit_per_day)",

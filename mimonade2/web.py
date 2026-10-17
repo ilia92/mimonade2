@@ -82,6 +82,17 @@ def _status_page(app, req):
         return Resp(200, f.read(), "text/html; charset=utf-8")
 
 
+@route("GET", "/favicon.svg")
+def _favicon(app, req):
+    with open(os.path.join(STATIC_DIR, "favicon.svg"), encoding="utf-8") as f:
+        return Resp(200, f.read(), "image/svg+xml")
+
+
+@route("GET", "/favicon.ico")
+def _favicon_ico(app, req):
+    return Resp(301, "", "text/plain", {"Location": "/favicon.svg"})
+
+
 # ---------------------------------------------------------------- API v1 (read)
 @route("GET", "/api/v1/status")
 def _api_status(app, req):
@@ -389,7 +400,7 @@ def make_handler(app):
                 path_matched = True
                 if m != method:
                     continue
-                if not legacy and not path.startswith(("/api/", "/metrics", "/status", "/healthz", "/test")) \
+                if not legacy and not path.startswith(("/api/", "/metrics", "/status", "/healthz", "/test", "/favicon")) \
                         and path != "/":
                     return self._send(err(404, "legacy API disabled"))
                 needs_auth = write or app.cfg.server.get("read_requires_token", False) and path.startswith("/api/")

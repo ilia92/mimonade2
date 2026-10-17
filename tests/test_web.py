@@ -103,6 +103,12 @@ class WebTest(unittest.TestCase):
         code, html = self.req("GET", "/status", token=None)
         self.assertEqual(code, 200)
         self.assertIn("<title>Rig Status</title>", html)
+        self.assertIn('href="/favicon.svg"', html)
+
+    def test_favicon(self):
+        code, svg = self.req("GET", "/favicon.svg", token=None)
+        self.assertEqual(code, 200)
+        self.assertIn("<svg", svg)
 
 
 class TelegramLogicTest(unittest.TestCase):
