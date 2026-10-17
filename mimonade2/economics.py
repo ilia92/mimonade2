@@ -35,7 +35,7 @@ class Economics:
             if res:
                 pools[(pool, wallet)] = res
         coins = {st.coin for st in states.values() if st.coin}
-        prices = fetch_prices(coins, self.cfg.get("fiat", "usd"), self.cfg.get("price_ids") or {}) or self.prices
+        prices = fetch_prices(coins, self.cfg.get("fiat", "eur"), self.cfg.get("price_ids") or {}) or self.prices
         tariff = float(self.cfg.get("tariff_per_kwh") or 0)
         manual = {k.upper(): float(v) for k, v in (self.cfg.get("manual_revenue") or {}).items()}
         now = time.time()
@@ -70,7 +70,7 @@ class Economics:
     def snapshot(self) -> dict:
         with self.lock:
             return {
-                "ts": self.ts, "fiat": self.cfg.get("fiat", "usd"), "prices": dict(self.prices),
+                "ts": self.ts, "fiat": self.cfg.get("fiat", "eur"), "prices": dict(self.prices),
                 "pools": [{"pool": k[0].split(":")[0], "coin": v.get("coin"), "balance": v.get("balance"),
                            "paid": v.get("paid"), "daily_income": v.get("daily_income"),
                            "hashrate": v.get("hashrate")} for k, v in self.pools.items()],

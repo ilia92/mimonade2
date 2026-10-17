@@ -96,8 +96,8 @@ DEFAULTS: dict = {
     },
     "economics": {
         "enabled": True,
-        "fiat": "usd",
-        "tariff_per_kwh": 0.0,
+        "fiat": "eur",
+        "tariff_per_kwh": 0.1335,
         "interval_s": 900,
         "price_ids": {},            # extra/override coin symbol -> CoinGecko id
         "algo_coins": {},           # extra/override miner algo -> coin symbol

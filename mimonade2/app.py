@@ -282,7 +282,7 @@ class App:
 
     def text_profit(self) -> str:
         eco = self.economics.snapshot()
-        fiat = eco.get("fiat", "usd")
+        fiat = eco.get("fiat", "eur")
         lines = [f"prices: " + ", ".join(f"{c} {p:.4g}" for c, p in (eco.get("prices") or {}).items())]
         tot = {"rev": 0.0, "cost": 0.0}
         for name, e in sorted(eco["rigs"].items()):

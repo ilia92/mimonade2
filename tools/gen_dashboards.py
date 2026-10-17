@@ -174,7 +174,7 @@ def overview() -> dict:
                desc="Miner down, hung, no power or relay unexpectedly off."), 3, 4)
     b.add(stat("Stopped on purpose", [t(cnt % "off_intended", instant=True)], thresholds=NEUTRAL), 3, 4)
     b.add(stat("Fleet power", [t("sum(mimonade2_rig_power_watts)", instant=True)], unit="watt", decimals=0), 3, 4)
-    b.add(stat("Profit / day", [t("sum(mimonade2_rig_profit_per_day)", instant=True)], unit="currencyUSD",
+    b.add(stat("Profit / day", [t("sum(mimonade2_rig_profit_per_day)", instant=True)], unit="currencyEUR",
                decimals=2, desc="Revenue (pool payouts, or manual estimate) minus electricity at current draw. "
                                 "Currency follows economics.fiat."), 3, 4)
     b.add(stat("Auto-heal", [t('max by (mode) (mimonade2_autoheal_mode == 1)', "{{mode}}", instant=True)],
@@ -277,23 +277,23 @@ def economics() -> dict:
               "hashrate share, or economics.manual_revenue for pools without an API.")
     b.var_query("coin", "label_values(mimonade2_coin_price, coin)", "Coin", multi=True, include_all=True)
     b.row("Today")
-    b.add(stat("Revenue / day", [t("sum(mimonade2_rig_revenue_per_day)", instant=True)], unit="currencyUSD",
+    b.add(stat("Revenue / day", [t("sum(mimonade2_rig_revenue_per_day)", instant=True)], unit="currencyEUR",
                decimals=2), 6, 4)
-    b.add(stat("Electricity / day", [t("sum(mimonade2_rig_power_cost_per_day)", instant=True)], unit="currencyUSD",
+    b.add(stat("Electricity / day", [t("sum(mimonade2_rig_power_cost_per_day)", instant=True)], unit="currencyEUR",
                decimals=2, desc="At the current draw and economics.tariff_per_kwh."), 6, 4)
-    b.add(stat("Profit / day", [t("sum(mimonade2_rig_profit_per_day)", instant=True)], unit="currencyUSD",
+    b.add(stat("Profit / day", [t("sum(mimonade2_rig_profit_per_day)", instant=True)], unit="currencyEUR",
                decimals=2, thresholds=[{"color": STATUS["bad"], "value": None}, {"color": STATUS["good"], "value": 0}]),
           6, 4)
     b.add(stat("Fleet uptime 24h", [t('avg(mimonade2_rig_uptime_ratio{window="24h"} '
                                       'and on(rig) mimonade2_rig_desired_on == 1)', instant=True)],
                unit="percentunit", decimals=1), 6, 4)
     b.add(bargauge("Profit per rig / day", [t("sum by (rig) (mimonade2_rig_profit_per_day)", "{{rig}}",
-                                              instant=True)], unit="currencyUSD",
+                                              instant=True)], unit="currencyEUR",
                    thresholds=[{"color": STATUS["bad"], "value": None}, {"color": STATUS["good"], "value": 0}]), 12, 8)
     b.add(ts("Revenue per rig / day", [t("sum by (rig) (mimonade2_rig_revenue_per_day)", "{{rig}}")],
-             unit="currencyUSD", min_=0), 12, 8)
+             unit="currencyEUR", min_=0), 12, 8)
     b.row("Coins & pools")
-    price = ts("Price $coin", [t('mimonade2_coin_price{coin=~"$coin"}', "{{coin}}")], unit="currencyUSD",
+    price = ts("Price $coin", [t('mimonade2_coin_price{coin=~"$coin"}', "{{coin}}")], unit="currencyEUR",
                legend_calcs=("lastNotNull", "min", "max"))
     price["repeat"] = "coin"
     price["repeatDirection"] = "h"
