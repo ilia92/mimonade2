@@ -14,7 +14,7 @@ from tests.fakes import FakePlug, FakeSRB  # noqa: E402
 
 def make_app(rigs, **autoheal):
     ah = {"mode": "on", "debounce_polls": 1, "min_problem_s": 0, "shutdown_wait_s": 0, "power_off_s": 0,
-          "boot_grace_s": 0, "cooldown_s": 0, "wait_after": {"miner_restart": 0, "soft_reboot": 0,
+          "boot_grace_s": 0, "cooldown_s": 0, "wake_stagger_s": 0, "wait_after": {"miner_restart": 0, "soft_reboot": 0,
                                                               "power_cycle": 0, "power_on": 0}}
     ah.update(autoheal)
     cfg = config.Config({
@@ -148,6 +148,63 @@ class EngineTest(unittest.TestCase):
         time.sleep(0.3)
         self.assertTrue(app.engine.hold_reason)
         self.assertTrue(all(p.switches == [] for _, p in plugs))
+
+    def test_mass_event_lifted_while_one_rig_still_hashes(self):
+        rigs, devs = [], []
+        for i in range(4):
+            srb, plug = self.dev(pool=f"pool{i}:1")
+            rigs.append(rig(f"r{i}", srb, plug))
+            devs.append((srb, plug))
+        app = make_app(rigs)
+        app.poll_now()
+        for srb, _ in devs[1:]:
+            srb.hashrate = 0          # 3/4 down, but r0 still hashes: not an external outage
+        app.poll_now()
+        self.assertEqual(app.engine.hold_reason, "")
+        self.assertTrue(wait_for(lambda: all(p.switches == [False, True] for _, p in devs[1:])),
+                        [p.switches for _, p in devs])
+        self.assertEqual(devs[0][1].switches, [])
+
+    def test_relay_off_is_switched_on_despite_mass_hold(self):
+        rigs, devs = [], []
+        for i in range(4):
+            srb, plug = self.dev()
+            rigs.append(rig(f"r{i}", srb, plug))
+            devs.append((srb, plug))
+        app = make_app(rigs)
+        app.poll_now()
+        for srb, plug in devs[:3]:
+            srb.hashrate = 0
+        devs[3][1].relay = False
+        devs[3][0].hashrate = 0
+        app.poll_now()
+        self.assertTrue(app.engine.hold_reason)
+        self.assertTrue(wait_for(lambda: devs[3][1].switches == [True]), devs[3][1].switches)
+        self.assertTrue(all(p.switches == [] for _, p in devs[:3]))
+
+    def test_power_outage_wakes_rigs_staggered(self):
+        rigs, devs = [], []
+        for i in range(4):
+            srb, plug = self.dev()
+            rigs.append(rig(f"r{i}", srb, plug))
+            devs.append((srb, plug))
+        app = make_app(rigs, wake_stagger_s=3600, boot_grace_s=600)
+        sent = []
+        app.notify = lambda text, buttons=None: sent.append(text)
+        app.poll_now()                        # all running => desired ON
+        for srb, plug in devs:                # mains blip: plugs reboot with the relay OFF
+            srb.hashrate, plug.relay = 0, False
+            plug.uptime_s, plug.restart_reason = 60, "Power On"
+        app.poll_now()
+        self.assertTrue(any("Power outage" in t for t in sent), sent)
+        self.assertEqual(app.engine.hold_reason, "")
+        self.assertTrue(wait_for(lambda: devs[0][1].switches == [True]))
+        self.assertEqual([p.switches for _, p in devs[1:]], [[], [], []])   # one per stagger window
+        app.engine._last_power_ts = 0
+        app.poll_now()
+        self.assertTrue(wait_for(lambda: devs[1][1].switches == [True]))
+        app.poll_now()                        # same outage: announced only once
+        self.assertEqual(sum("Power outage" in t for t in sent), 1)
 
     def test_pool_outage_holds(self):
         a_srb, a_plug = self.dev(pool="pool.x:1")

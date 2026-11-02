@@ -19,6 +19,8 @@ class PlugStats:
     energy_total: float | None = None  # kWh
     energy_today: float | None = None
     power_factor: float | None = None
+    uptime_s: float | None = None     # plug uptime; small + "Power On" => mains came back
+    restart_reason: str = ""
     error: str = ""
     ts: float = field(default_factory=time.time)
 
@@ -56,7 +58,9 @@ def status(ip: str, timeout: float, user: str = "", password: str = "") -> PlugS
     e = (d.get("StatusSNS") or {}).get("ENERGY") or {}
     return PlugStats(ok=True, relay=relay, power=num(e.get("Power")), voltage=num(e.get("Voltage")),
                      current=num(e.get("Current")), energy_total=num(e.get("Total")),
-                     energy_today=num(e.get("Today")), power_factor=num(e.get("Factor")))
+                     energy_today=num(e.get("Today")), power_factor=num(e.get("Factor")),
+                     uptime_s=num(sts.get("UptimeSec")),
+                     restart_reason=str((d.get("StatusPRM") or {}).get("RestartReason") or ""))
 
 
 def set_power(ip: str, on: bool, timeout: float, user: str = "", password: str = "") -> bool:

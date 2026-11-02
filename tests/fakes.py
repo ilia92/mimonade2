@@ -31,6 +31,7 @@ class FakePlug(_Server):
         self.relay, self.power, self.voltage = relay, power, 230.0
         self.switches: list[bool] = []
         self.up = True
+        self.uptime_s, self.restart_reason = 86400, "Software/System restart"
         fake = self
 
         class H(BaseHTTPRequestHandler):
@@ -55,7 +56,8 @@ class FakePlug(_Server):
                 else:
                     p = fake.power if fake.relay else 0
                     body = {"Status": {"Power": int(fake.relay)},
-                            "StatusSTS": {"POWER": "ON" if fake.relay else "OFF"},
+                            "StatusSTS": {"POWER": "ON" if fake.relay else "OFF", "UptimeSec": fake.uptime_s},
+                            "StatusPRM": {"RestartReason": fake.restart_reason},
                             "StatusSNS": {"ENERGY": {"Total": 100.5, "Today": 1.2, "Power": p,
                                                      "Voltage": fake.voltage, "Current": p / 230, "Factor": 0.97}}}
                 data = json.dumps(body).encode()
