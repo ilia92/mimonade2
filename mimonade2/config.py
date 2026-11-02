@@ -82,6 +82,11 @@ DEFAULTS: dict = {
         "mass_event_fraction": 0.5,
         "mass_event_min_rigs": 3,
         "pool_outage_min_rigs": 2,
+        "mass_event_unless_hashing": True,  # one rig still hashing => power and network are fine, no pause
+        "power_outage_min_plugs": 2,       # this many plugs freshly booted with "Power On" => mains outage
+        "power_outage_window_s": 900,      # ...counted while plug uptime is below this
+        "outage_recovery_s": 3600,         # after an outage: no fleet-wide pause, wake every rig that should run
+        "wake_stagger_s": 20,              # at most one automatic power_on / power_cycle per this many seconds
     },
     "ai": {
         "provider": "none",         # none | anthropic | openai_compatible

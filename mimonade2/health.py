@@ -87,6 +87,7 @@ class Engine:
                 self.incidents[inc["rig"]] = inc
         self.hold_reason = ""
         self._mass_notified = False
+        self._last_power_ts = 0.0   # last automatic power_on / power_cycle (fleet-wide stagger)
 
     @property
     def ah(self):
@@ -110,6 +111,7 @@ class Engine:
         app = self.app
         now = time.time()
         states = app.poller.snapshot()
+        recovering = self._power_outage(states, now)
         confirmed: dict[str, RigState] = {}
         debounce = int(self.ah["debounce_polls"])
         min_s = float(self.ah["min_problem_s"])
@@ -131,7 +133,7 @@ class Engine:
                 confirmed[rig.name] = st
 
         monitored = [r for r in app.active_rigs() if app.actions.desired_on(r.name)]
-        self.hold_reason = self._mass_hold(confirmed, monitored)
+        self.hold_reason = "" if recovering else self._mass_hold(confirmed, monitored, states)
         pool_hold = self._pool_outage(confirmed)
 
         for rig in app.cfg.rigs:
@@ -150,7 +152,8 @@ class Engine:
                     elif inc["cond"] != st.condition:
                         inc["history"].append(st.condition)
                         inc["cond"] = st.condition
-                    hold = self.hold_reason or pool_hold.get(rig.name, "")
+                    # relay OFF while the plug answers: mains is back, switching it on is always safe
+                    hold = "" if st.condition == RELAY_OFF else self.hold_reason or pool_hold.get(rig.name, "")
                     self._advance(rig, st, inc, hold)
                     self._save(inc)
 
@@ -178,9 +181,41 @@ class Engine:
             self.app.notify(f"ℹ️ <b>{rig.name}</b> is not running at first sight – treated as stopped on purpose. "
                             f"Use /rigstart {rig.name} to manage it again.")
 
-    def _mass_hold(self, confirmed: dict, monitored: list) -> str:
+    def _power_outage(self, states: dict, now: float) -> bool:
+        """Several plugs freshly booted with "Power On" => the mains went away and came back.
+        Announce it once, give the rigs their boot grace, and return True while in the recovery window."""
+        ah = self.ah
+        window = float(ah["power_outage_window_s"])
+        booted = {}
+        for name, st in states.items():
+            p = st.plug if st.plug and st.plug.ok else None
+            if p and p.uptime_s is not None and p.uptime_s < window and "power" in p.restart_reason.lower():
+                booted[name] = now - p.uptime_s
+        last = float(self.app.store.get("power_outage_at", 0) or 0)
+        if len(booted) >= max(1, int(ah["power_outage_min_plugs"])) and min(booted.values()) - last > window:
+            at = min(booted.values())
+            last = at
+            self.app.store.set("power_outage_at", at)
+            for name, t in booted.items():
+                grace = t + float(ah["boot_grace_s"])
+                if grace > self.app.actions.boot_until(name):
+                    self.app.store.set(f"boot_until:{name}", grace)
+            wake = [r.name for r in self.app.active_rigs() if self.app.actions.desired_on(r.name)]
+            mode = "" if ah["mode"] == "on" else f" (auto-heal is {ah['mode']}: nothing will be switched)"
+            self.app.store.add_event(None, "warning", "power_outage", f"{len(booted)} plugs restarted after "
+                                     f"a mains outage {fmt_duration(now - at)} ago")
+            self.app.notify(f"⚡ Power outage: {len(booted)} plugs restarted {fmt_duration(now - at)} ago "
+                            f"({', '.join(sorted(booted))}). Waking the rigs that should run: "
+                            f"{', '.join(wake) or 'none'}{mode}.")
+        return bool(last) and now - last < float(ah["outage_recovery_s"])
+
+    def _mass_hold(self, confirmed: dict, monitored: list, states: dict) -> str:
         n = len(monitored)
-        bad = [s for s in confirmed.values() if s.condition != DEGRADED]
+        # a rig that is just switched off is not a sign of an external outage
+        bad = [s for s in confirmed.values() if s.condition not in (DEGRADED, RELAY_OFF)]
+        hashing = [r.name for r in monitored if (states.get(r.name) and states[r.name].hashrate or 0) > 0]
+        if hashing and self.ah["mass_event_unless_hashing"]:
+            bad = []   # someone still hashes: power, network and pool are up, so heal the rest
         if n and len(bad) >= max(int(self.ah["mass_event_min_rigs"]), float(self.ah["mass_event_fraction"]) * n):
             return f"{len(bad)}/{n} rigs down at once"
         by_phase: dict[str, list] = {}
@@ -272,6 +307,11 @@ class Engine:
             return
 
         step = self._next_step(rig, inc, key)
+        if step in ("power_on", "power_cycle"):
+            # don't switch many rigs on at once (inrush on the breaker); the others go on later ticks
+            if now - self._last_power_ts < float(self.ah["wake_stagger_s"]):
+                return
+            self._last_power_ts = now
         if step:
             res = app.actions.run(rig.name, step, source="autoheal", level="L1", incident=inc["id"],
                                   reason=f"{st.condition}: {st.detail}")

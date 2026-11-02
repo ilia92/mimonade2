@@ -48,7 +48,8 @@ problem seen ──► debounce (N polls and T minutes) ──► mass event / p
                L1 ladder for the condition (skips steps with no channel or no budget left)
                  miner_down: miner_restart ─► power_cycle ─► soft_reboot
                  hung / degraded(≥30% for 30 min): power_cycle ─► soft_reboot
-                 no_power: power_cycle (once)   relay_off: power_on
+                 no_power: power_cycle (once)   relay_off: power_on (never paused)
+               power steps are staggered fleet-wide (wake_stagger_s) to spare the breaker
                wait for the recovery window after each step
                                               │ still broken
                                               ▼
@@ -163,13 +164,26 @@ Dashboards live in `grafana/`. Import them and pick your Prometheus datasource. 
 ## Notes on hard restarts
 
 A power cycle only brings a rig back if its BIOS is set to **power on after AC loss**. Check that on
-every rig. Also consider Tasmota `PowerOnState 1` (relay ON after a mains outage). Otherwise rigs stay
-off after a power cut, which mimonade2 then reports as `relay_off` and switches back on.
+every rig. Also set Tasmota `PowerOnState 3` (relay back to its last state after a mains outage), so
+running rigs come back on and stopped ones stay off. If a plug still comes back OFF, mimonade2 reports
+`relay_off` and switches it on. That works even during a fleet-wide pause, because a plug that answers
+means the mains is back.
+
+**Power outages.** When `power_outage_min_plugs` plugs report a fresh boot with restart reason
+"Power On", mimonade2 sends one ⚡ notice and starts a recovery window (`outage_recovery_s`). During that
+window there is no fleet-wide pause: every rig that should run is woken (relay on, then the normal
+ladder), one power action every `wake_stagger_s`. Each rig gets its boot grace counted from when its
+plug came back.
+
+**Fleet-wide pause.** A mass event pauses auto-heal only when no monitored rig is hashing. If even one
+rig still hashes, power, network and pool are evidently fine, so the others are healed as usual
+(`mass_event_unless_hashing: false` restores the old behaviour). A whole phase without power still
+pauses.
 
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests -t .     # 35 tests, fake plugs/miners/LLM; no network
+python3 -m unittest discover -s tests -t .     # 43 tests, fake plugs/miners/LLM; no network
 python3 tools/gen_dashboards.py
 git config core.hooksPath .githooks            # pre-commit secret/PII guard
 python3 tools/pii_guard.py --init-from /etc/mimonade2/config.yaml   # local deny-list (git-ignored)
