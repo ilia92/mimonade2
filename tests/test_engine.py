@@ -262,6 +262,52 @@ class EngineTest(unittest.TestCase):
         self.assertIn("refusing", res.detail)
         self.assertTrue(app.actions.desired_on("r1"))
 
+    def test_maintenance_monitors_but_never_acts(self):
+        srb, plug = self.dev()
+        app = make_app([rig("r1", srb, plug)])
+        app.poll_now()
+        app.actions.set_maintenance("r1", True, by="test")
+        srb.hashrate = 0
+        plug.relay = False                   # even a relay that is off is left alone
+        for _ in range(3):
+            app.poll_now()
+        time.sleep(0.2)
+        self.assertEqual(plug.switches, [])
+        self.assertEqual(app.poller.states["r1"].condition, "relay_off")     # still monitored
+        self.assertEqual(len(app.engine.summary()), 1)                        # incident tracked
+        self.assertFalse(any(e["kind"] == "escalation" for e in app.store.events()))
+        self.assertTrue(app.status_dict()["rigs"][0]["maintenance"])
+        # schedules are refused too, manual actions still work
+        self.assertFalse(app.actions.run("r1", "stop", source="schedule", background=False).ok)
+        self.assertTrue(app.actions.run("r1", "power_on", source="api", background=False).ok)
+        from mimonade2 import metrics
+        self.assertIn('mimonade2_rig_maintenance{rig="r1"} 1', metrics.render(app))
+
+    def test_maintenance_end_resumes_autoheal(self):
+        srb, plug = self.dev()
+        app = make_app([rig("r1", srb, plug)])
+        app.poll_now()
+        app.actions.set_maintenance("r1", True, minutes=0.001)       # expires almost immediately
+        plug.relay = False
+        time.sleep(0.1)
+        app.poll_now()                       # expiry announced, then the ladder runs again
+        self.assertFalse(app.actions.in_maintenance("r1"))
+        self.assertTrue(any("maintenance mode OFF" in e["message"] for e in app.store.events()))
+        self.assertTrue(wait_for(lambda: plug.switches == [True]), plug.switches)
+
+    def test_maintenance_rig_does_not_trigger_fleet_hold(self):
+        rigs, devs = [], []
+        for i in range(2):
+            srb, plug = self.dev()
+            devs.append((srb, plug))
+            rigs.append(rig(f"r{i}", srb, plug))
+        app = make_app(rigs, mass_event_min_rigs=1, mass_event_fraction=0.5, mass_event_unless_hashing=False)
+        app.poll_now()
+        app.actions.set_maintenance("r0", True)
+        devs[0][0].hashrate = 0
+        app.poll_now()
+        self.assertEqual(app.engine.hold_reason, "")
+
 
 if __name__ == "__main__":
     unittest.main()

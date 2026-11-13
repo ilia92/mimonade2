@@ -180,6 +180,31 @@ def _api_unmute(app, req):
     return Resp(200, {"ok": True})
 
 
+@route("POST", r"/api/v1/rigs/(?P<rig>[^/]+)/maintenance", write=True)
+def _api_maint_on(app, req):
+    try:
+        names = app.expand_rigs([req.params["rig"]])
+        mins = req.b("minutes", req.q("minutes"))
+        mins = float(mins) if mins not in (None, "", 0, "0") else None
+    except ValueError as e:
+        return err(400, str(e))
+    reason = str(req.b("reason", req.q("reason", "")) or "")[:200]
+    for n in names:
+        app.actions.set_maintenance(n, True, minutes=mins, reason=reason, by="api")
+    return Resp(200, {"ok": True, "rigs": names, "minutes": mins})
+
+
+@route("DELETE", r"/api/v1/rigs/(?P<rig>[^/]+)/maintenance", write=True)
+def _api_maint_off(app, req):
+    try:
+        names = app.expand_rigs([req.params["rig"]])
+    except ValueError as e:
+        return err(404, str(e))
+    for n in names:
+        app.actions.set_maintenance(n, False, by="api")
+    return Resp(200, {"ok": True, "rigs": names})
+
+
 @route("POST", r"/api/v1/rigs/(?P<rig>[^/]+)/ack", write=True)
 def _api_ack(app, req):
     return Resp(200, {"ok": app.engine.ack(req.params["rig"])})

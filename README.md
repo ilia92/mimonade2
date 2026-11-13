@@ -23,8 +23,8 @@ restarts and schedules), into one service, and adds escalation-based auto-recove
 | Health | Conditions: `ok`, `degraded`, `miner_down`, `hung`, `no_power`, `relay_off`, `off_intended`, `booting`, `unknown`. Debounced, with power-aware diagnosis. |
 | Auto-heal (L1) | A per-condition ladder, least invasive first: miner restart, then **hard power cycle**, then soft reboot as fallback. Each step has a per-rig daily budget (default 3 miner restarts / **1 soft / 3 hard**), recovery windows, cooldowns and `off`/`dry_run`/`on` modes. |
 | AI (L2) | Optional LLM agent (Anthropic API or any OpenAI-compatible endpoint). It investigates with tools and can act, using the **same guards and budget** as L1. |
-| You (L3) | Telegram escalation with buttons: power cycle, soft reboot, mute, ack. Repeated until acknowledged (configurable). |
-| Safety | No restarts during fleet-wide events (network, power or pool outage). Protected rigs. Intent tracking (a stopped rig is never "healed"). Rigs not running at first start are treated as *stopped on purpose*. "Plug unreachable" guard on stop. |
+| You (L3) | Telegram escalation with buttons: power cycle, soft reboot, mute, ack, maintenance. Repeated until acknowledged (configurable). |
+| Safety | No restarts during fleet-wide events (network, power or pool outage). Protected rigs. **Maintenance mode** per rig (monitored and alerted, but never restarted, power-cycled or scheduled automatically; optional auto-end after N minutes). Intent tracking (a stopped rig is never "healed"). Rigs not running at first start are treated as *stopped on purpose*. "Plug unreachable" guard on stop. |
 | Control | REST API, Telegram bot (allow-listed chats only), CLI, status page. Schedules with `HH:MM`/`sunrise±N`/`sunset±N`, once or on weekdays. |
 | Economics | Coin, pool and wallet discovered from the miners. Pool payouts (HeroMiners); for pools without an API, an estimate from network hashrate and block reward (WhatToMine). CoinGecko prices, electricity cost from plug power, profit, uptime and efficiency per rig. |
 | Grafana | Three new dashboards (fleet, rig detail, economics) plus the legacy metric names for existing dashboards. |
@@ -123,6 +123,7 @@ Write calls need the token (`Authorization: Bearer …` or `X-API-Token: …`). 
 | GET | `/api/v1/rigs[/NAME][/history?hours=24]` | rig state / samples |
 | POST | `/api/v1/rigs/{NAME\|all}/actions/{start\|stop\|power_cycle\|soft_reboot\|miner_restart\|power_on\|power_off\|shutdown\|reset_energy}` | actions |
 | POST/DELETE | `/api/v1/rigs/NAME/mute` (`{"minutes":240}`) | mute alerts + auto-heal |
+| POST/DELETE | `/api/v1/rigs/{NAME\|all}/maintenance` (`{"minutes":120,"reason":"GPU swap"}`, minutes optional) | maintenance mode: monitor only, no automatic actions |
 | POST | `/api/v1/rigs/NAME/ack` | acknowledge an escalation |
 | GET/POST | `/api/v1/autoheal` (`{"mode":"on"}`) | mode |
 | GET/POST/DELETE | `/api/v1/schedules[/ID\|all]` (`{"action":"stop","at":"sunset-15","rigs":["all"],"days":"mon,tue","once":false}`) | schedules |
@@ -137,7 +138,7 @@ Legacy paths with the same response shape (`{ok,code,stdout,stderr,argv}`):
 ## Telegram
 
 `/status /pinger /full /cache /recheck /rigstart /rigstop /rigres /softres /minerres /setzero /schedule
-/mute /unmute /ack /autoheal /budget /power /profit /events /custom /help`. Commands from chats not in
+/mute /unmute /maint /unmaint /ack /autoheal /budget /power /profit /events /custom /help`. Commands from chats not in
 `telegram.chat_ids` are ignored. Actions on several rigs ask for confirmation.
 
 ## CLI
@@ -146,6 +147,7 @@ Legacy paths with the same response shape (`{ok,code,stdout,stderr,argv}`):
 python3 -m mimonade2 status | pinger [rigs] | full [rigs] | recheck | cache | budget | events
 python3 -m mimonade2 rigstart|rigstop|rigres|softres|minerres|setzero RIG… (or all)
 python3 -m mimonade2 autoheal [off|dry_run|on]
+python3 -m mimonade2 maint RIG… [--minutes 120] [--reason "GPU swap"]  ·  unmaint RIG…
 python3 -m mimonade2 schedule stop sunset-10 all --days mon,tue,wed --repeat
 ```
 
@@ -153,7 +155,7 @@ python3 -m mimonade2 schedule stop sunset-10 all --days mon,tue,wed --repeat
 
 New metrics use the `mimonade2_` prefix: per rig `rig_hashrate_hs`, `rig_target_hashrate_hs`,
 `rig_condition{condition}`, `rig_condition_code`, `rig_power_watts`, `rig_voltage_volts`,
-`rig_current_amps`, `rig_energy_kwh_total`, `rig_relay_on`, `restart_budget_remaining`,
+`rig_current_amps`, `rig_energy_kwh_total`, `rig_relay_on`, `rig_maintenance`, `restart_budget_remaining`,
 `rig_profit_per_day`, `rig_uptime_ratio`; per GPU `gpu_temp_celsius`, `gpu_hashrate_hs`, `gpu_power_watts`;
 `actions_total`, `coin_price`, `pool_*` and `hive_up`. With `legacy_metrics: true`, the old
 `<rig>{rigs="hash"}`, `sonoff_<rig>{sonoffs=…}` and `issue_<rig>{issues="is_issue"}` series are exported too.

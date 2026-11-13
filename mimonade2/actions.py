@@ -15,6 +15,8 @@ from .config import Rig
 from .util import HttpError, log, ping
 
 AUTO_SOURCES = ("autoheal", "ai")
+# sources that must not touch a rig in maintenance mode (manual api/telegram/cli still can)
+MAINT_BLOCKED = AUTO_SOURCES + ("schedule",)
 # budget key for each automatic action
 BUDGET_KEY = {"miner_restart": "miner_restart", "soft_reboot": "soft_reboot",
               "power_cycle": "power_cycle", "power_on": "power_cycle"}
@@ -77,6 +79,41 @@ class Actions:
     def _grace(self, rig: str):
         self.app.store.set(f"boot_until:{rig}", time.time() + float(self.cfg.autoheal["boot_grace_s"]))
 
+    # ---- maintenance: monitored only, never acted on automatically ----------
+    def maintenance(self, rig: str) -> dict | None:
+        """{"since", "until" (0 = until turned off), "reason"} while the rig is in maintenance, else None."""
+        m = self.app.store.get(f"maint:{rig}")
+        if not m:
+            return None
+        if m.get("until") and float(m["until"]) <= time.time():
+            return None      # expired; the engine announces and clears it on its next tick
+        return m
+
+    def in_maintenance(self, rig: str) -> bool:
+        return self.maintenance(rig) is not None
+
+    def set_maintenance(self, rig: str, on: bool, minutes: float | None = None, reason: str = "",
+                        by: str = "") -> bool:
+        """Returns True if the state changed."""
+        cur = self.maintenance(rig)
+        was = self.app.store.get(f"maint:{rig}") is not None
+        if on:
+            now = time.time()
+            self.app.store.set(f"maint:{rig}", {"since": cur["since"] if cur else now, "until": now + minutes * 60 if minutes else 0,
+                                                "reason": reason, "by": by})
+            until = f" for {minutes:g} min" if minutes else " until turned off"
+            self.app.store.add_event(rig, "info", "maintenance",
+                                     f"maintenance mode ON{until} ({by or 'manual'})" + (f": {reason}" if reason else ""))
+        else:
+            if not was:
+                return False
+            self.app.store.delete(f"maint:{rig}")
+            # whatever the technician did last (reboot, swap a GPU...) gets the normal boot grace
+            self._grace(rig)
+            self.app.store.add_event(rig, "info", "maintenance", f"maintenance mode OFF ({by or 'manual'}): "
+                                     "auto-heal resumes after the boot grace period")
+        return on or was
+
     # ---- capability / budget ---------------------------------------------
     def channel(self, rig: Rig, action: str) -> str | None:
         """How a soft action would be delivered: 'ssh', 'hive' or None."""
@@ -110,6 +147,8 @@ class Actions:
             return False, f"no channel for {action} (configure tasmota/ssh/hive)"
         if self.busy(rig.name):
             return False, "another action is running on this rig"
+        if source in MAINT_BLOCKED and self.in_maintenance(rig.name):
+            return False, "rig is in maintenance mode (monitoring only)"
         if source in AUTO_SOURCES:
             if rig.protected or not rig.autoheal:
                 return False, "rig is protected / excluded from auto-heal"
