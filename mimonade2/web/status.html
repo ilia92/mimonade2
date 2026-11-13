@@ -146,6 +146,8 @@ h2 .count { background: var(--chip); color: var(--muted); border-radius: 99px; p
 .chip { font-size: 11px; padding: 1px 8px; border-radius: 99px; background: var(--chip); color: var(--muted); }
 .chip.alert { color: var(--bad); background: var(--bad-bg); }
 .chip.info { color: var(--info); background: var(--info-bg); }
+.chip.maint { color: var(--warn); background: var(--warn-bg, var(--chip)); font-weight: 600; }
+button.maint { color: var(--warn); border-color: var(--warn); }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--card2);
   align-items: center; border-radius: 0 0 12px 12px; }
 .actions .sp { flex: 1; }
@@ -299,6 +301,22 @@ async function mute(rig, on) {
   } catch (e) { toast("⛔ " + e.message); }
   load();
 }
+async function maint(rig, on) {
+  try {
+    if (on) {
+      const v = prompt("Maintenance for " + rig + ": it stays monitored but is never restarted automatically (no auto-heal, no schedules).\n\nEnd automatically after how many minutes? Leave empty = until you end it.", "");
+      if (v === null) return;
+      const mins = parseFloat(v);
+      if (v.trim() && !(mins > 0)) { toast("⛔ enter a number of minutes or leave empty"); return; }
+      await api("POST", "/api/v1/rigs/" + encodeURIComponent(rig) + "/maintenance", {minutes: mins > 0 ? mins : null});
+      toast("🛠 " + rig + " in maintenance");
+    } else {
+      await api("DELETE", "/api/v1/rigs/" + encodeURIComponent(rig) + "/maintenance");
+      toast(rig + ": maintenance ended, auto-heal resumes after the boot grace");
+    }
+  } catch (e) { toast("⛔ " + e.message); }
+  load();
+}
 async function rmSched(id) { if (!confirm("Remove schedule #" + id + "?")) return; try { await api("DELETE", "/api/v1/schedules/" + id); } catch (e) { toast("⛔ " + e.message); } load(); }
 async function park(rig) { if (!confirm("Park " + rig + "? It will be hidden from monitoring and alerts until restored.")) return; try { await api("POST", "/api/v1/rigs/" + encodeURIComponent(rig) + "/hide"); toast(rig + " parked"); } catch (e) { toast("⛔ " + e.message); } load(); }
 async function unpark(rig) { try { await api("POST", "/api/v1/rigs/" + encodeURIComponent(rig) + "/unhide"); toast(rig + " restored"); } catch (e) { toast("⛔ " + e.message); } load(); }
@@ -329,6 +347,9 @@ function rigCard(r) {
   if (!r.desired_on) chips.push('<span class="chip">stopped on purpose</span>');
   if (r.protected) chips.push('<span class="chip">no auto-heal</span>');
   if (r.muted) chips.push('<span class="chip">🔕 muted</span>');
+  const mt = r.maintenance;
+  if (mt) chips.push('<span class="chip maint" title="' + esc("monitored only – no automatic restarts or schedules" + (mt.reason ? "\n" + mt.reason : "")) + '">🛠 maintenance' +
+    (mt.until ? " · ends in " + ago(2 * Date.now() / 1000 - mt.until) : " · since " + ago(mt.since)) + "</span>");
   if (r.busy) chips.push('<span class="chip info">action running…</span>');
   if (inc) chips.push('<span class="chip alert">incident ' + esc(inc.level) + " · " + esc(inc.steps.join(", ") || "no actions yet") + "</span>");
   if (r.hash_source === "hive") chips.push('<span class="chip">hash via Hive</span>');
@@ -368,10 +389,12 @@ function rigCard(r) {
     '<div class="actions">' +
       (r.desired_on ? btn(n, "miner_restart", "↻ Restart miner") : btn(n, "start", "▶ Start")) +
       '<button data-rig="' + esc(n) + '" data-mute="' + (!r.muted) + '">' + (r.muted ? "Unmute" : "Mute 4h") + "</button>" +
+      (mt ? '<button data-rig="' + esc(n) + '" data-maint="false" class="maint">🛠 End maintenance</button>' : "") +
       '<span class="sp"></span>' +
       '<details class="more"><summary>More ▾</summary><div class="menu">' +
         (r.desired_on ? btn(n, "start", "▶ Start") : btn(n, "miner_restart", "↻ Restart miner")) +
         btn(n, "soft_reboot", "⟳ Reboot", "danger") + btn(n, "power_cycle", "⚡ Hard restart", "danger") +
+        (mt ? "" : '<button data-rig="' + esc(n) + '" data-maint="true">🛠 Maintenance…</button>') +
         btn(n, "stop", "■ Stop", "danger") + "<hr>" +
         '<button data-rig="' + esc(n) + '" data-park="1">💤 Park</button>' +
       "</div></details>" +
@@ -521,6 +544,7 @@ document.addEventListener("click", (e) => {
   const ds = t.dataset;
   if (ds.act) { t.closest("details")?.removeAttribute("open"); act(ds.rig, ds.act); }
   else if (ds.mute) mute(ds.rig, ds.mute === "true");
+  else if (ds.maint) { t.closest("details")?.removeAttribute("open"); maint(ds.rig, ds.maint === "true"); }
   else if (ds.park) { t.closest("details")?.removeAttribute("open"); park(ds.rig); }
   else if (ds.unpark) unpark(ds.unpark);
   else if (ds.rmsched) rmSched(ds.rmsched);

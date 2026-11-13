@@ -83,6 +83,12 @@ def main(argv=None):
     mu = sub.add_parser("mute")
     mu.add_argument("rig")
     mu.add_argument("minutes", nargs="?", type=float, default=240)
+    mt = sub.add_parser("maint", help="maintenance mode: monitor only, no automatic actions")
+    mt.add_argument("rigs", nargs="+")
+    mt.add_argument("--minutes", type=float, default=None, help="end automatically after N minutes")
+    mt.add_argument("--reason", default="")
+    um = sub.add_parser("unmaint", help="leave maintenance mode")
+    um.add_argument("rigs", nargs="+")
     for v in ("hide", "unhide"):
         sp = sub.add_parser(v, help=f"{v} (park/restore) rigs - names or 'all'")
         sp.add_argument("rigs", nargs="+")
@@ -185,6 +191,14 @@ def main(argv=None):
             return 0
         if args.cmd == "mute":
             print(call("POST", f"/api/v1/rigs/{args.rig}/mute", {"minutes": args.minutes}))
+            return 0
+        if args.cmd in ("maint", "unmaint"):
+            for r in args.rigs:
+                path = f"/api/v1/rigs/{urllib.parse.quote(r)}/maintenance"
+                if args.cmd == "maint":
+                    print(r, call("POST", path, {"minutes": args.minutes, "reason": args.reason}))
+                else:
+                    print(r, call("DELETE", path))
             return 0
         if args.cmd in ("hide", "unhide"):
             verb = "hide" if args.cmd == "hide" else "unhide"

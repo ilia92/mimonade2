@@ -186,6 +186,7 @@ class App:
             d.update({
                 "phase": r.phase, "protected": r.protected or not r.autoheal,
                 "desired_on": self.actions.desired_on(r.name), "muted": self.engine.muted(r.name),
+                "maintenance": self.actions.maintenance(r.name),
                 "busy": self.actions.busy(r.name), "incident": incidents.get(r.name),
                 "budget": {a: self.actions.budget_left(r.name, a) for a in ("miner_restart", "soft_reboot", "power_cycle")},
                 "economics": eco["rigs"].get(r.name), "last_action": self.store.last_action(r.name),
@@ -252,7 +253,8 @@ class App:
                 continue
             p = f" {st.plug.power:.0f}W" if st.plug and st.plug.ok and st.plug.power is not None else ""
             pct = f" ({100 * st.hashrate / st.target:.0f}%)" if st.target and st.hashrate is not None else ""
-            out.append(f"{ICON.get(st.condition, '')} <b>{esc(n)}</b> {fmt_hash(st.hashrate)}{pct}{p} "
+            m = " 🛠 maintenance" if self.actions.in_maintenance(n) else ""
+            out.append(f"{ICON.get(st.condition, '')} <b>{esc(n)}</b>{m} {fmt_hash(st.hashrate)}{pct}{p} "
                        f"{st.coin} – {esc(st.detail)}")
             if full and st.miner and st.miner.ok:
                 for g in st.miner.gpus:

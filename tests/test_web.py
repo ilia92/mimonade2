@@ -96,6 +96,15 @@ class WebTest(unittest.TestCase):
         self.assertEqual((code, d["mode"]), (200, "dry_run"))
         self.req("POST", "/api/v1/autoheal", {"mode": "off"})
 
+    def test_maintenance_api(self):
+        self.assertEqual(self.req("POST", "/api/v1/rigs/r1/maintenance", {"minutes": 5}, token=None)[0], 401)
+        code, d = self.req("POST", "/api/v1/rigs/r1/maintenance", {"minutes": 5, "reason": "GPU swap"})
+        self.assertEqual((code, d["rigs"]), (200, ["r1"]))
+        m = self.req("GET", "/api/v1/rigs/r1", token=None)[1]["maintenance"]
+        self.assertEqual(m["reason"], "GPU swap")
+        self.assertEqual(self.req("DELETE", "/api/v1/rigs/r1/maintenance")[0], 200)
+        self.assertIsNone(self.req("GET", "/api/v1/rigs/r1", token=None)[1]["maintenance"])
+
     def test_passthrough_removed(self):
         self.assertEqual(self.req("GET", "/passthrough?arg=pinger")[0], 410)
 
@@ -127,6 +136,11 @@ class TelegramLogicTest(unittest.TestCase):
             self.assertIn("#", bot.on_command("/schedule", ["list"])[0])
             self.assertIn("dry_run", bot.on_command("/autoheal", ["dry_run"])[0])
             self.assertIn("unknown rig", bot.on_command("/rigres", ["nope"])[0])
+            self.assertIn("maintenance for", bot.on_command("/maint", ["r1", "30"])[0])
+            self.assertTrue(app.actions.maintenance("r1")["until"] > time.time())
+            self.assertIn("🛠", bot.on_command("/pinger", [])[0])
+            self.assertIn("maintenance off", bot.on_command("/unmaint", ["r1"])[0])
+            self.assertIn("none of those", bot.on_command("/unmaint", ["r1"])[0])
             time.sleep(0.1)
         finally:
             srb.close()

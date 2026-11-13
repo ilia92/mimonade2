@@ -111,6 +111,7 @@ class Engine:
         app = self.app
         now = time.time()
         states = app.poller.snapshot()
+        self._expire_maintenance(now)
         recovering = self._power_outage(states, now)
         confirmed: dict[str, RigState] = {}
         debounce = int(self.ah["debounce_polls"])
@@ -132,8 +133,11 @@ class Engine:
             if cond in PROBLEMS and st.streak >= debounce and now - st.condition_since >= min_s:
                 confirmed[rig.name] = st
 
-        monitored = [r for r in app.active_rigs() if app.actions.desired_on(r.name)]
-        self.hold_reason = "" if recovering else self._mass_hold(confirmed, monitored, states)
+        # rigs in maintenance are expected to go up and down: they say nothing about an outage
+        maint = {r.name for r in app.cfg.rigs if app.actions.in_maintenance(r.name)}
+        monitored = [r for r in app.active_rigs() if app.actions.desired_on(r.name) and r.name not in maint]
+        self.hold_reason = "" if recovering else self._mass_hold(
+            {k: v for k, v in confirmed.items() if k not in maint}, monitored, states)
         pool_hold = self._pool_outage(confirmed)
 
         for rig in app.cfg.rigs:
@@ -163,6 +167,14 @@ class Engine:
                                f"(likely network/power/pool outage).", buttons=None)
         elif not self.hold_reason:
             self._mass_notified = False
+
+    def _expire_maintenance(self, now: float):
+        for k in self.app.store.keys("maint:"):
+            m = self.app.store.get(k) or {}
+            if m.get("until") and float(m["until"]) <= now:
+                rig = k.split(":", 1)[1]
+                self.app.actions.set_maintenance(rig, False, by="expired")
+                self.app.notify(f"🛠 <b>{rig}</b> maintenance window ended – auto-heal resumes")
 
     def _init_desired(self, rig: Rig, st: RigState):
         """First time we see a rig: anything not running is treated as stopped on purpose,
@@ -200,7 +212,8 @@ class Engine:
                 grace = t + float(ah["boot_grace_s"])
                 if grace > self.app.actions.boot_until(name):
                     self.app.store.set(f"boot_until:{name}", grace)
-            wake = [r.name for r in self.app.active_rigs() if self.app.actions.desired_on(r.name)]
+            wake = [r.name for r in self.app.active_rigs() if self.app.actions.desired_on(r.name)
+                    and not self.app.actions.in_maintenance(r.name)]
             mode = "" if ah["mode"] == "on" else f" (auto-heal is {ah['mode']}: nothing will be switched)"
             self.app.store.add_event(None, "warning", "power_outage", f"{len(booted)} plugs restarted after "
                                      f"a mains outage {fmt_duration(now - at)} ago")
@@ -251,8 +264,9 @@ class Engine:
                                  {"incident": inc["id"]})
         if not self.muted(rig.name):
             inc["notified"] = 1
+            maint = " 🛠 (maintenance: monitoring only, no auto-heal)" if self.app.actions.in_maintenance(rig.name) else ""
             self.app.notify(f"{ICON.get(st.condition, '')} <b>{rig.name}</b> {st.condition.upper()} – "
-                            f"{st.detail} (since {fmt_duration(time.time() - st.condition_since)})")
+                            f"{st.detail} (since {fmt_duration(time.time() - st.condition_since)}){maint}")
         return inc
 
     def _resolve(self, rig: Rig, st: RigState, inc: dict):
@@ -280,6 +294,8 @@ class Engine:
         app, now = self.app, time.time()
         if inc.get("ai_running"):
             return
+        if app.actions.in_maintenance(rig.name):
+            return   # monitoring only: no L1/L2 action and no L3 escalation while someone works on it
         # still inside the recovery window of the previous step?
         if inc["last_action"]:
             wait = float(self.ah["wait_after"].get(inc["last_action"], 600))
@@ -388,6 +404,7 @@ class Engine:
         self.app.escalate(rig.name, text, buttons=[
             [("⚡ Power cycle", f"act:power_cycle:{rig.name}"), ("🔁 Soft reboot", f"act:soft_reboot:{rig.name}")],
             [("🔕 Mute 4h", f"mute:{rig.name}:14400"), ("✔ Ack", f"ack:{rig.name}")],
+            [("🛠 Maintenance", f"maint:{rig.name}")],
         ])
 
     def ack(self, rig: str) -> bool:

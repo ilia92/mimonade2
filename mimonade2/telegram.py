@@ -23,6 +23,7 @@ HELP = """<b>mimonade2</b> commands  (rigs: names separated by space, or <code>a
 /schedule start|stop TIME rigs [daily|mon,tue..] – TIME: HH:MM, sunrise±min, sunset±min
 /schedule list · /schedule rm ID|all
 /mute rig [minutes] · /unmute rig · /ack rig
+/maint rigs [minutes] · /unmaint rigs – maintenance: monitor only, never auto-restart
 /hide rigs · /unhide rigs – park/restore machines (hidden from view + alerts)
 /autoheal [off|dry_run|on]
 /budget – remaining auto-restarts today
@@ -139,6 +140,9 @@ class TelegramBot:
             rig, _, secs = rest.partition(":")
             app.engine.mute(rig, float(secs or 14400))
             return f"{rig} muted for {fmt_duration(float(secs or 14400))}"
+        if kind == "maint":
+            self.app.actions.set_maintenance(rest, True, by="telegram")
+            return f"🛠 {rest} in maintenance – monitored only, /unmaint {rest} to resume auto-heal"
         if kind == "ack":
             return f"{rest} acknowledged" if app.engine.ack(rest) else f"no open incident on {rest}"
         if kind == "confirm":
@@ -199,6 +203,27 @@ class TelegramBot:
             for r in app.expand_rigs([args[0]]):
                 app.engine.unmute(r)
             return f"unmuted {args[0]}", None
+        if cmd in ("/maint", "/maintenance") and args:
+            mins = None
+            if len(args) > 1 and args[-1].replace(".", "", 1).isdigit():
+                mins, args = float(args[-1]), args[:-1]
+            try:
+                names = app.expand_rigs(args)
+            except ValueError as e:
+                return str(e), None
+            for r in names:
+                app.actions.set_maintenance(r, True, minutes=mins, by="telegram")
+            until = f"for {fmt_duration(mins * 60)}" if mins else "until /unmaint"
+            return (f"🛠 maintenance {until}: {', '.join(names)} – monitored only, no automatic "
+                    f"restarts or schedules"), None
+        if cmd in ("/unmaint", "/unmaintenance") and args:
+            try:
+                names = app.expand_rigs(args)
+            except ValueError as e:
+                return str(e), None
+            done = [r for r in names if app.actions.set_maintenance(r, False, by="telegram")]
+            return (f"maintenance off: {', '.join(done)} – auto-heal resumes after the boot grace"
+                    if done else "none of those rigs were in maintenance"), None
         if cmd == "/ack" and args:
             return ("acknowledged" if app.engine.ack(args[0]) else "no open incident"), None
         if cmd in ("/hide", "/park") and args:

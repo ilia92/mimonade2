@@ -102,6 +102,8 @@ def render(app) -> str:
         g("rig_reachable", "Rig answers on the network", rl, st.reachable)
         g("rig_desired_on", "Rig is wanted ON (not stopped on purpose)", rl, app.actions.desired_on(rig.name))
         g("rig_muted", "Alerts and auto-heal muted", rl, app.engine.muted(rig.name))
+        g("rig_maintenance", "Maintenance mode: monitored only, no automatic actions", rl,
+          app.actions.in_maintenance(rig.name))
         g("rig_protected", "Excluded from automatic actions", rl, rig.protected or not rig.autoheal)
         inc = incidents.get(rig.name)
         g("rig_incident_open", "Open incident (1) with escalation level label", {**rl, "level": inc["level"] if inc else ""},
