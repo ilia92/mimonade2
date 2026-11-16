@@ -22,6 +22,7 @@ class HiveClient:
         self.last_error = ""
         self._workers: dict[int, dict[str, dict]] = {}   # farm -> worker name -> worker json
         self._fs: dict[int, list] = {}
+        self._wallets: dict[int, dict[int, str]] = {}   # farm -> wallet id -> address
         self._lock = threading.Lock()
 
     @property
@@ -42,6 +43,12 @@ class HiveClient:
                 with self._lock:
                     self._workers[farm] = workers
                     self._fs[farm] = fs
+                try:   # optional: lets economics find the wallet when the miner API does not report it
+                    wl = (self._req(f"/farms/{farm}/wallets") or {}).get("data") or []
+                    with self._lock:
+                        self._wallets[farm] = {w.get("id"): str(w.get("wal") or "") for w in wl}
+                except HttpError as e:
+                    log.info("hive wallets farm=%s: %s", farm, e)
             except HttpError as e:
                 ok = False
                 self.last_error = str(e)[:200]
@@ -64,11 +71,14 @@ class HiveClient:
         h = hrs[0] if hrs else {}
         fs = w.get("flight_sheet") or {}
         coin = h.get("coin") or ""
-        if not coin and fs.get("id"):
+        wallet = ""
+        if fs.get("id"):
             with self._lock:
                 for sheet in self._fs.get(farm_id) or []:
                     if sheet.get("id") == fs.get("id") and sheet.get("items"):
-                        coin = sheet["items"][0].get("coin", "")
+                        item = sheet["items"][0]
+                        coin = coin or item.get("coin", "")
+                        wallet = (self._wallets.get(farm_id) or {}).get(item.get("wal_id"), "")
         return {
             "online": bool((w.get("stats") or {}).get("online")),
             "hashrate": float(h.get("hash") or 0) * 1000.0,   # Hive reports kH/s
@@ -76,6 +86,7 @@ class HiveClient:
             "algo": h.get("algo", ""),
             "miner": h.get("miner", ""),
             "flight_sheet": fs.get("name", ""),
+            "wallet": wallet,
             "ts": time.time(),
         }
 

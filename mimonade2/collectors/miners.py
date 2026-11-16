@@ -48,8 +48,12 @@ class MinerStats:
         return d
 
 
-DEFAULT_PORTS = {"srbminer": 21550, "lolminer": 44444, "rigel": 5000, "bzminer": 4014, "trm": 4028}
-PROBE_ORDER = ("srbminer", "lolminer", "rigel", "bzminer", "trm")
+DEFAULT_PORTS = {"srbminer": 21550, "lolminer": 44444, "rigel": 5000, "bzminer": 4014, "trm": 4028,
+                 "wildrig": 60060}
+# Alternative default ports tried when none is configured: the WildRig HiveOS custom-miner
+# build (wildrig-multi-hiveos, used for versions HiveOS has not packaged yet) listens on 60061.
+EXTRA_PORTS = {"wildrig": (60061,)}
+PROBE_ORDER = ("srbminer", "wildrig", "lolminer", "rigel", "bzminer", "trm")
 
 
 def _split_wallet(user: str) -> tuple[str, str]:
@@ -152,6 +156,44 @@ def fetch_bzminer(ip: str, port: int, timeout: float) -> MinerStats:
                       uptime_s=num(d.get("uptime_s")), gpus=gpus)
 
 
+def _wr_rate(vals) -> float | None:
+    """WildRig rates are [10s, 60s, 15m] in H/s; prefer the longest non-zero window."""
+    if not isinstance(vals, list):
+        return num(vals)
+    for v in reversed(vals[:3]):
+        if num(v):
+            return num(v)
+    return 0.0 if vals else None
+
+
+def fetch_wildrig(ip: str, port: int, timeout: float) -> MinerStats:
+    """WildRig-Multi (xmrig-style JSON API, default port 60060 in HiveOS)."""
+    d = http_json(f"http://{ip}:{port}/", timeout=timeout)
+    hr = d.get("hashrate") or {}
+    hw = d.get("hwmon") or {}
+    res = d.get("results") or {}
+    conn = d.get("connection") or {}
+
+    def at(key, i):
+        lst = hw.get(key) or []
+        return num(lst[i]) if i < len(lst) else None
+
+    gpus = []
+    for i, t in enumerate(hr.get("threads") or []):
+        gpus.append(GpuStat(idx=i, temp=at("temp", i), fan=at("fan", i), power=at("power", i),
+                            hashrate=_wr_rate(t)))
+    acc = res.get("shares_good")
+    if acc is None and isinstance(res.get("shares_accepted"), list):
+        acc = sum(int(num(x, 0)) for x in res["shares_accepted"])
+    rej = res.get("shares_rejected")
+    if isinstance(rej, list):
+        rej = sum(int(num(x, 0)) for x in rej)
+    return MinerStats(ok=True, miner="wildrig", version=str(d.get("version", "")),
+                      algo=str(d.get("algo", "")), hashrate=float(_wr_rate(hr.get("total")) or 0.0),
+                      pool=str(conn.get("pool", "")), worker=str(d.get("worker_id", "")),
+                      accepted=acc, rejected=rej, uptime_s=num(d.get("uptime")), gpus=gpus)
+
+
 _TRM_RE = re.compile(r"(K|M|G)?HS (?:30s|5s|av)=([0-9.]+)")
 
 
@@ -189,8 +231,10 @@ ADAPTERS = {
     "rigel": fetch_rigel,
     "bzminer": fetch_bzminer,
     "trm": fetch_trm,
+    "wildrig": fetch_wildrig,
 }
-ALIASES = {"lol": "lolminer", "teamredminer": "trm", "srb": "srbminer", "srbminer-multi": "srbminer"}
+ALIASES = {"lol": "lolminer", "teamredminer": "trm", "srb": "srbminer", "srbminer-multi": "srbminer",
+           "wildrig-multi": "wildrig", "wildrigmulti": "wildrig"}
 
 
 def normalize_miner(name: str) -> str:
@@ -203,10 +247,14 @@ def fetch(miner: str, ip: str, port: int | None, timeout: float) -> MinerStats:
     fn = ADAPTERS.get(miner)
     if fn is None:
         return MinerStats(ok=False, miner=miner, error=f"unsupported miner {miner}")
-    try:
-        return fn(ip, port or DEFAULT_PORTS[miner], timeout)
-    except (HttpError, OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as e:
-        return MinerStats(ok=False, miner=miner, error=str(e)[:200])
+    ports = [port] if port else [DEFAULT_PORTS[miner], *EXTRA_PORTS.get(miner, ())]
+    err = ""
+    for p in ports:
+        try:
+            return fn(ip, p, timeout)
+        except (HttpError, OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as e:
+            err = str(e)[:200]
+    return MinerStats(ok=False, miner=miner, error=err)
 
 
 def detect(ip: str, timeout: float, port: int | None = None) -> MinerStats:

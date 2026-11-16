@@ -126,6 +126,8 @@ class Poller:
             st.algo = st.hive.get("algo", "")
             if st.reachable is None:
                 st.reachable = st.hive.get("online")
+        if st.pool and not st.wallet and st.hive:   # e.g. WildRig: its API has no wallet -> flight sheet's
+            st.wallet = st.hive.get("wallet", "")
         if not st.pool and prev:     # keep last known pool/wallet for economics
             st.pool, st.wallet = prev.pool, prev.wallet
         st.coin = (rig.coin or (st.hive or {}).get("coin", "")

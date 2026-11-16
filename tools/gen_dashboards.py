@@ -173,7 +173,7 @@ def overview() -> dict:
     b.add(stat("Down", [t(cnt % "miner_down|hung|no_power|relay_off", instant=True)], thresholds=GOOD_ZERO,
                desc="Miner down, hung, no power or relay unexpectedly off."), 3, 4)
     b.add(stat("Stopped on purpose", [t(cnt % "off_intended", instant=True)], thresholds=NEUTRAL), 3, 4)
-    b.add(stat("Fleet power", [t("sum(mimonade2_rig_power_watts)", instant=True)], unit="watt", decimals=0), 3, 4)
+    b.add(stat("Fleet power", [t("sum(mimonade2_rig_power_watts)", instant=True)], unit="suffix: W", decimals=0), 3, 4)
     b.add(stat("Profit / day", [t("sum(mimonade2_rig_profit_per_day)", instant=True)], unit="currencyEUR",
                decimals=2, desc="Revenue (pool payouts, manual, or network estimate) minus electricity at current draw. "
                                 "Currency follows economics.fiat."), 3, 4)
@@ -208,6 +208,12 @@ def overview() -> dict:
              legend_calcs=("min", "max"), thresholds=[{"color": "transparent", "value": None},
                                                        {"color": STATUS["warn"], "value": 250}],
              threshold_style="line+area"), 6, 9)
+    b.row("Efficiency")
+    eff = "max by (rig) (mimonade2_rig_efficiency_hs_per_watt > 0)"
+    b.add(bargauge("Efficiency per rig (now)", [t(eff, "{{rig}}")], unit="si:H/s/W", min_=0,
+                   desc="Hashrate per watt at the plug. Only comparable between rigs on the same algorithm."), 8, 8)
+    b.add(ts("Efficiency per rig", [t(eff, "{{rig}}")], unit="si:H/s/W", min_=0,
+             desc="Hashrate per watt at the plug over time - shows the effect of OC changes and miner updates."), 16, 8)
     b.row("Hardware & auto-heal")
     b.add(ts("Hottest GPU per rig", [t("max by (rig) (mimonade2_gpu_temp_celsius)", "{{rig}}")],
              unit="celsius", legend_calcs=("lastNotNull", "max"),
@@ -239,8 +245,8 @@ def rig_detail() -> dict:
                                  instant=True)], unit="percent", decimals=0,
                thresholds=[{"color": STATUS["bad"], "value": None}, {"color": STATUS["warn"], "value": 70},
                            {"color": STATUS["good"], "value": 95}]), 4, 4)
-    b.add(stat("Power", [t(f"mimonade2_rig_power_watts{r}", instant=True)], unit="watt", decimals=0), 4, 4)
-    b.add(stat("Efficiency", [t(f"mimonade2_rig_efficiency_hs_per_watt{r}", instant=True)], unit="Hs",
+    b.add(stat("Power", [t(f"mimonade2_rig_power_watts{r}", instant=True)], unit="suffix: W", decimals=0), 4, 4)
+    b.add(stat("Efficiency", [t(f"mimonade2_rig_efficiency_hs_per_watt{r}", instant=True)], unit="si:H/s/W", decimals=0,
                desc="Hashrate per watt (shown as H/s per W)."), 4, 4)
     b.add(stat("Uptime 24h", [t(f'mimonade2_rig_uptime_ratio{{rig="$rig",window="24h"}}', instant=True)],
                unit="percentunit", decimals=1,

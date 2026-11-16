@@ -19,14 +19,14 @@ restarts and schedules), into one service, and adds escalation-based auto-recove
 
 | Area | What you get |
 |---|---|
-| Monitoring | Miner APIs: SRBMiner, lolMiner, TeamRedMiner, Rigel, BzMiner (auto-detected). Per-GPU hashrate, temperature, fan and power; shares; pool. Plug power, voltage, current and energy. Ping. Optional HiveOS fallback. |
+| Monitoring | Miner APIs: SRBMiner, WildRig-Multi, lolMiner, TeamRedMiner, Rigel, BzMiner (auto-detected). Per-GPU hashrate, temperature, fan and power; shares; pool. Plug power, voltage, current and energy. Ping. Optional HiveOS fallback. |
 | Health | Conditions: `ok`, `degraded`, `miner_down`, `hung`, `no_power`, `relay_off`, `off_intended`, `booting`, `unknown`. Debounced, with power-aware diagnosis. |
 | Auto-heal (L1) | A per-condition ladder, least invasive first: miner restart, then **hard power cycle**, then soft reboot as fallback. Each step has a per-rig daily budget (default 3 miner restarts / **1 soft / 3 hard**), recovery windows, cooldowns and `off`/`dry_run`/`on` modes. |
 | AI (L2) | Optional LLM agent (Anthropic API or any OpenAI-compatible endpoint). It investigates with tools and can act, using the **same guards and budget** as L1. |
 | You (L3) | Telegram escalation with buttons: power cycle, soft reboot, mute, ack, maintenance. Repeated until acknowledged (configurable). |
 | Safety | No restarts during fleet-wide events (network, power or pool outage). Protected rigs. **Maintenance mode** per rig (monitored and alerted, but never restarted, power-cycled or scheduled automatically; optional auto-end after N minutes). Intent tracking (a stopped rig is never "healed"). Rigs not running at first start are treated as *stopped on purpose*. "Plug unreachable" guard on stop. |
 | Control | REST API, Telegram bot (allow-listed chats only), CLI, status page. Schedules with `HH:MM`/`sunrise±N`/`sunset±N`, once or on weekdays. |
-| Economics | Coin, pool and wallet discovered from the miners. Pool payouts (HeroMiners); for pools without an API, an estimate from network hashrate and block reward (WhatToMine). CoinGecko prices, electricity cost from plug power, profit, uptime and efficiency per rig. |
+| Economics | Coin, pool and wallet discovered from the miners (wallet from the Hive flight sheet when the miner API has none, e.g. WildRig). Pool earnings (HeroMiners payouts, pearlhash.xyz hourly epochs); for pools without an API, an estimate from network hashrate and block reward (WhatToMine). CoinGecko prices, electricity cost from plug power, profit, uptime and efficiency per rig. |
 | Grafana | Three new dashboards (fleet, rig detail, economics) plus the legacy metric names for existing dashboards. |
 | Ops | systemd `Type=notify` with watchdog, SIGHUP reload, daily Telegram digest, JSON export of all state. |
 
@@ -185,7 +185,7 @@ pauses.
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests -t .     # 43 tests, fake plugs/miners/LLM; no network
+python3 -m unittest discover -s tests -t .     # 51 tests, fake plugs/miners/LLM; no network
 python3 tools/gen_dashboards.py
 git config core.hooksPath .githooks            # pre-commit secret/PII guard
 python3 tools/pii_guard.py --init-from /etc/mimonade2/config.yaml   # local deny-list (git-ignored)
