@@ -66,7 +66,37 @@ def _herominers(host: str, wallet: str, timeout: float) -> PoolResult | None:
                       ts=time.time())
 
 
-ADAPTERS = {"herominers.com": _herominers}
+def _epoch_end(label: str) -> float | None:
+    # "2026-11-16 19:00:00 UTC .. 2026-11-16 20:00:00 UTC"
+    try:
+        end = label.split("..")[1].strip().replace(" UTC", "")
+        return time.mktime(time.strptime(end, "%Y-%m-%d %H:%M:%S")) - time.timezone
+    except (IndexError, ValueError):
+        return None
+
+
+def _pearlhash(host: str, wallet: str, timeout: float) -> PoolResult | None:
+    """pearlhash.xyz: GET /api/account/<wallet> (public). Rewards are paid per hourly epoch;
+    daily income = mean of the completed pending epochs x 24 (pending epochs are the recent hours;
+    epochs below 25% of the largest are treated as partial and ignored)."""
+    d = http_json(f"https://pearlhash.xyz/api/account/{urllib.parse.quote(wallet)}", timeout=timeout) or {}
+    pend = d.get("pending_rewards") or {}
+    now = time.time()
+    done = [num(e.get("amount"), 0.0) for e in pend.get("epochs") or []
+            if e.get("coin_type", "pearl") == "pearl" and (_epoch_end(e.get("epoch_label", "")) or now + 1) <= now]
+    if done:   # drop partial start-up epochs (wallet joined mid-hour), they would drag the mean down
+        done = [a for a in done if a >= 0.25 * max(done)]
+    daily = sum(done) / len(done) * 24 if done else None
+    workers = {}
+    for w in d.get("connected_workers") or []:
+        hr = sum(num(g.get("hashrate"), 0.0) for g in w.get("gpu_info") or [])
+        workers[str(w.get("worker_name", ""))] = {"hashrate": hr, "version": w.get("version")}
+    return PoolResult(pool="pearlhash.xyz", coin="PRL", hashrate=sum(v["hashrate"] for v in workers.values()),
+                      balance=num(pend.get("total_pending_prl"), 0.0), paid=None, daily_income=daily,
+                      workers=workers, ts=now)
+
+
+ADAPTERS = {"herominers.com": _herominers, "pearlhash.xyz": _pearlhash}
 
 
 def pool_supported(pool_url: str) -> bool:

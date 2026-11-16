@@ -104,7 +104,7 @@ custom_scripts: {}                     # name -> shell command, run via /custom 
 rigs:
   - name: rig-01
     ip: 10.0.0.11
-    miner: auto                        # auto | srbminer | lolminer | trm | rigel | bzminer | hive | none
+    miner: auto                        # auto | srbminer | wildrig | lolminer | trm | rigel | bzminer | hive | none
     # miner_port: 21550
     target_hash: auto                  # auto (learned median) | 780M | 1.2G | 0 (power-only, no hash check)
     phase: "1"

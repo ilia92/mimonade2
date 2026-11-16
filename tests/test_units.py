@@ -204,3 +204,81 @@ class MetricsFormatTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WildRigAdapterTest(unittest.TestCase):
+    """Payload shape captured from WildRig-Multi 0.52.x on HiveOS (pearlhash)."""
+    SAMPLE = {
+        "worker_id": "rig1", "version": "0.52.1", "algo": "pearlhash", "uptime": 333,
+        "hashrate": {"total": [338.6e12, 338.5e12, 0], "threads": [[103.5e12, 103.6e12, 0], [57.9e12, 0, 0]]},
+        "hwmon": {"busID": [1, 2], "temp": [54, 61], "fan": [40, 54], "power": [156, 82],
+                  "cclk": [1500, 1500], "mclk": [5001, 5000]},
+        "results": {"shares_good": 4, "shares_accepted": [3, 1], "shares_rejected": [0, 1]},
+        "connection": {"pool": "pool.pearlhash.xyz:9000", "uptime": 333},
+    }
+
+    def test_parse(self):
+        from unittest import mock
+        from mimonade2.collectors import miners
+        with mock.patch.object(miners, "http_json", return_value=self.SAMPLE):
+            s = miners.fetch("wildrig-multi", "127.0.0.1", None, 1.0)
+        self.assertTrue(s.ok, s.error)
+        self.assertEqual((s.miner, s.algo, s.version, s.worker), ("wildrig", "pearlhash", "0.52.1", "rig1"))
+        self.assertEqual(s.hashrate, 338.5e12)            # 60 s window preferred
+        self.assertEqual(s.pool, "pool.pearlhash.xyz:9000")
+        self.assertEqual((s.accepted, s.rejected), (4, 1))
+        self.assertEqual(len(s.gpus), 2)
+        self.assertEqual(s.gpus[0].hashrate, 103.6e12)
+        self.assertEqual(s.gpus[1].hashrate, 57.9e12)     # falls back to 10 s window
+        self.assertEqual((s.gpus[1].temp, s.gpus[1].power), (61, 82))
+        self.assertEqual(miners.DEFAULT_PORTS["wildrig"], 60060)
+
+    def test_custom_miner_port_fallback(self):
+        from unittest import mock
+        from mimonade2.collectors import miners
+        from mimonade2.util import HttpError
+
+        def fake(url, timeout):
+            if ":60060/" in url:
+                raise HttpError("connection refused")
+            return self.SAMPLE
+        with mock.patch.object(miners, "http_json", side_effect=fake):
+            s = miners.fetch("wildrig", "127.0.0.1", None, 1.0)
+        self.assertTrue(s.ok, s.error)
+
+
+class PearlhashPoolTest(unittest.TestCase):
+    """Shape of https://pearlhash.xyz/api/account/<wallet> (2026-11)."""
+
+    def test_parse(self):
+        from unittest import mock
+        from mimonade2.collectors import pools
+        sample = {
+            "connected_workers": [
+                {"worker_name": "rig1", "version": "WildRig_0.52.3",
+                 "gpu_info": [{"name": "RTX 3080", "hashrate": 100e12}, {"name": "RTX 3070", "hashrate": 70e12}]},
+                {"worker_name": "rig2", "gpu_info": [{"hashrate": 30e12}]}],
+            "pending_rewards": {"total_pending_prl": 1.5, "epochs": [
+                {"epoch_label": "2020-01-01 10:00:00 UTC .. 2020-01-01 11:00:00 UTC", "amount": 0.01, "coin_type": "pearl"},
+                {"epoch_label": "2020-01-01 11:00:00 UTC .. 2020-01-01 12:00:00 UTC", "amount": 0.6, "coin_type": "pearl"},
+                {"epoch_label": "2020-01-01 12:00:00 UTC .. 2020-01-01 13:00:00 UTC", "amount": 0.4, "coin_type": "pearl"},
+                {"epoch_label": "2099-01-01 12:00:00 UTC .. 2099-01-01 13:00:00 UTC", "amount": 9.0, "coin_type": "pearl"}]},
+            "balance_transactions": []}
+        with mock.patch.object(pools, "http_json", return_value=sample):
+            r = pools.fetch_pool("pool.pearlhash.xyz:9000", "prl1wallet")
+        self.assertEqual((r["pool"], r["coin"], r["balance"]), ("pearlhash.xyz", "PRL", 1.5))
+        self.assertAlmostEqual(r["daily_income"], 12.0)          # (0.6+0.4)/2*24; partial + future epochs ignored
+        self.assertEqual(r["workers"]["rig1"]["hashrate"], 170e12)
+        self.assertEqual(r["hashrate"], 200e12)
+        self.assertTrue(pools.pool_supported("pool.pearlhash.xyz:9000"))
+
+
+class HiveWalletTest(unittest.TestCase):
+    def test_flight_sheet_wallet(self):
+        from mimonade2.collectors.hive import HiveClient
+        h = HiveClient("http://x", "t")
+        h._workers = {1: {"rig1": {"flight_sheet": {"id": 7, "name": "fs"}, "stats": {"online": True}}}}
+        h._fs = {1: [{"id": 7, "items": [{"coin": "PRL", "wal_id": 42}]}]}
+        h._wallets = {1: {42: "prl1wallet"}}
+        s = h.worker_summary(1, "rig1")
+        self.assertEqual((s["coin"], s["wallet"]), ("PRL", "prl1wallet"))

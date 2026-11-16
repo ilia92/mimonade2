@@ -355,7 +355,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "watt",
+          "unit": "suffix: W",
           "decimals": 0,
           "mappings": [],
           "color": {
@@ -414,8 +414,8 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "Hs",
-          "decimals": null,
+          "unit": "si:H/s/W",
+          "decimals": 0,
           "mappings": [],
           "color": {
             "mode": "thresholds"
