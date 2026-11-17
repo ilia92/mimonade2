@@ -74,7 +74,8 @@ class Poller:
             return rig.target_hash
         at, val = self._targets.get(rig.name, (0.0, None))
         if time.time() - at > 3600:
-            val = self.app.store.hash_median(rig.name, time.time() - 3 * 86400)
+            days = float(self.app.cfg.storage.get("target_learn_days", 1))
+            val = self.app.store.hash_median(rig.name, time.time() - days * 86400)
             self._targets[rig.name] = (time.time(), val)
         return val
 

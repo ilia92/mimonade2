@@ -28,7 +28,8 @@ DEFAULTS: dict = {
         "legacy_metrics": True,      # old mimonade metric names/labels
         "legacy_api": True,          # old hash_manager REST paths
     },
-    "storage": {"path": "/var/lib/mimonade2/state.db", "retention_days": 90, "sample_interval_s": 300},
+    "storage": {"path": "/var/lib/mimonade2/state.db", "retention_days": 90, "sample_interval_s": 300,
+                "target_learn_days": 1},     # window for target_hash: auto (median hashrate)
     "poll": {"interval_s": 30, "timeout_s": 4, "workers": 16, "ping": True},
     "hive": {
         "enabled": True,
