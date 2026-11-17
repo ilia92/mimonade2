@@ -15,6 +15,7 @@ storage:
   path: /var/lib/mimonade2/state.db    # single local file (Python built-in sqlite3), nothing to install
   retention_days: 90
   sample_interval_s: 300               # history used for uptime, learned targets and the AI
+  target_learn_days: 1                 # target_hash: auto = median healthy hashrate over this many days
 
 poll:
   interval_s: 30

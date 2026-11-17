@@ -95,7 +95,7 @@ python3 -m mimonade2 import-legacy --mimonade-dir /path/to/mimonade \
 ```
 
 This merges both `workers.txt` files and both `.conf` files. Secrets go to the env file (mode 600), and
-`--exclude` becomes `autoheal: false`. Targets default to `auto`, a median learned over 3 days. Use
+`--exclude` becomes `autoheal: false`. Targets default to `auto`, a median learned over 1 day (`storage.target_learn_days`). Use
 `--keep-targets` to convert the old MH values instead.
 
 Suggested cut-over:
