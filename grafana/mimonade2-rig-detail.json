@@ -202,13 +202,20 @@
     },
     {
       "type": "stat",
-      "title": "Hashrate",
-      "description": "",
+      "title": "Hashrate / target",
+      "description": "Target: fixed target_hash, or for 'auto' the median healthy hashrate over storage.target_learn_days (default 1 day), recomputed hourly.",
       "targets": [
         {
           "expr": "mimonade2_rig_hashrate_hs{rig=\"$rig\"}",
-          "legendFormat": "",
+          "legendFormat": "now",
           "refId": "A",
+          "range": false,
+          "instant": true
+        },
+        {
+          "expr": "mimonade2_rig_target_hashrate_hs{rig=\"$rig\"}",
+          "legendFormat": "target",
+          "refId": "B",
           "range": false,
           "instant": true
         }

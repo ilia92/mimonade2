@@ -199,6 +199,28 @@ def overview() -> dict:
              threshold_style="off"), 12, 9)
     b.add(ts("Hashrate by coin", [t("sum by (coin) (mimonade2_rig_hashrate_hs)", "{{coin}}")], unit="Hs",
              desc="Absolute hashrate per coin (units differ between algorithms)."), 12, 9)
+    b.add(table("Hashrate targets", [
+        t("max by (rig, coin) (mimonade2_rig_hashrate_hs)", instant=True, fmt="table"),
+        t("max by (rig, coin) (mimonade2_rig_target_hashrate_hs)", instant=True, fmt="table"),
+        t("100 * max by (rig, coin) (mimonade2_rig_hashrate_hs) / "
+          "max by (rig, coin) (mimonade2_rig_target_hashrate_hs > 0)", instant=True, fmt="table")],
+        desc="Expected hashrate per rig: the fixed target_hash from the config, or for 'auto' the median "
+             "healthy hashrate over storage.target_learn_days (default 1 day), recomputed hourly. "
+             "No target = not enough history yet (or stopped on purpose).",
+        organize=[{"id": "merge", "options": {}},
+                  {"id": "organize", "options": {
+                      "excludeByName": {"Time": True},
+                      "indexByName": {"rig": 0, "coin": 1, "Value #A": 2, "Value #B": 3, "Value #C": 4},
+                      "renameByName": {"Value #A": "hashrate", "Value #B": "target",
+                                       "Value #C": "% of target"}}}],
+        overrides=[
+            {"matcher": {"id": "byRegexp", "options": "hashrate|target"}, "properties": [{"id": "unit", "value": "Hs"}]},
+            {"matcher": {"id": "byName", "options": "% of target"},
+             "properties": [{"id": "unit", "value": "percent"}, {"id": "decimals", "value": 0},
+                            {"id": "custom.cellOptions", "value": {"type": "color-text"}},
+                            {"id": "thresholds", "value": {"mode": "absolute", "steps": [
+                                {"color": STATUS["bad"], "value": None}, {"color": STATUS["warn"], "value": 70},
+                                {"color": STATUS["good"], "value": 95}]}}]}]), 24, 8)
     b.row("Power")
     b.add(ts("Power per rig", [t("max by (rig) (mimonade2_rig_power_watts)", "{{rig}}")], unit="watt",
              stack=True, fill=30, min_=0), 12, 9)
@@ -240,7 +262,10 @@ def rig_detail() -> dict:
     b.row("$rig")
     b.add(stat("Condition", [t(f"mimonade2_rig_condition_code{r}", instant=True)], mappings=COND_MAPPINGS,
                thresholds=NEUTRAL, color_mode="background"), 4, 4)
-    b.add(stat("Hashrate", [t(f"mimonade2_rig_hashrate_hs{r}", instant=True)], unit="Hs"), 4, 4)
+    b.add(stat("Hashrate / target", [t(f"mimonade2_rig_hashrate_hs{r}", "now", instant=True),
+                                     t(f"mimonade2_rig_target_hashrate_hs{r}", "target", instant=True)],
+               unit="Hs", desc="Target: fixed target_hash, or for 'auto' the median healthy hashrate over "
+                               "storage.target_learn_days (default 1 day), recomputed hourly."), 4, 4)
     b.add(stat("% of target", [t(f"100 * mimonade2_rig_hashrate_hs{r} / mimonade2_rig_target_hashrate_hs{r}",
                                  instant=True)], unit="percent", decimals=0,
                thresholds=[{"color": STATUS["bad"], "value": None}, {"color": STATUS["warn"], "value": 70},
