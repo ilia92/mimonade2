@@ -65,7 +65,8 @@ DEFAULTS: dict = {
         "min_problem_s": 300,
         "degraded_pct": 5,                 # below target by this much => DEGRADED (notify)
         "degraded_action_pct": 30,         # hard ladder (power cycle) only if hash loss is at least this...
-        "degraded_action_after_s": 1800,   # ...for at least this long (smaller losses: degraded_minor ladder)
+        "degraded_action_after_s": 600,    # ...for at least this long
+        "degraded_minor_after_s": 300,     # smaller losses: degraded_minor ladder after this long
         "boot_grace_s": 600,
         "cooldown_s": 600,
         "budget": {"miner_restart": 3, "soft_reboot": 1, "power_cycle": 3},

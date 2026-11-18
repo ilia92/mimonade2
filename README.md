@@ -47,8 +47,8 @@ problem seen ──► debounce (N polls and T minutes) ──► mass event / p
                                               ▼
                L1 ladder for the condition (skips steps with no channel or no budget left)
                  miner_down: miner_restart ─► power_cycle ─► soft_reboot
-                 hung / degraded(≥30% for 30 min): power_cycle ─► soft_reboot
-                 degraded(5–30% for 30 min, host reachable): soft_reboot ─► power_cycle
+                 hung / degraded(≥30% for 10 min): power_cycle ─► soft_reboot
+                 degraded(5–30% for 5 min, host reachable): soft_reboot ─► power_cycle
                  no_power: power_cycle (once)   relay_off: power_on (never paused)
                power steps are staggered fleet-wide (wake_stagger_s) to spare the breaker
                wait for the recovery window after each step
@@ -60,10 +60,12 @@ problem seen ──► debounce (N polls and T minutes) ──► mass event / p
                L3 Telegram: diagnosis + what was tried + buttons
 ```
 
-Small degradations (5–30 % below target), e.g. one GPU dropped out: if one lasts `degraded_action_after_s`
+Small degradations (5–30 % below target), e.g. one GPU dropped out: if one lasts `degraded_minor_after_s`
 and the host still answers, the `degraded_minor` ladder tries a soft reboot, then a power
 cycle (graceful shutdown first) - each step only if the previous one did not help, within the daily budgets.
-The 30-minute wait applies before the first step only. If nothing helps you get one L3 alert (no AI round).
+That wait applies before the first step only; then `wait_after` paces the steps.
+Typical timeline: soft reboot ~5 min after the dip, power cycle ~10 min after the reboot, alert ~15 min later.
+Tune with `min_problem_s`, `degraded_minor_after_s`, `wait_after` and `boot_grace_s`. If nothing helps you get one L3 alert (no AI round).
 Unreachable hosts and `degraded_minor: []` only notify.
 
 ## What happens when HiveOS is down?

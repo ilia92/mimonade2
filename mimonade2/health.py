@@ -293,7 +293,8 @@ class Engine:
                 return None      # small loss on a host we cannot reach softly: notify only
             # wait only before the first step; afterwards the wait_after windows pace the ladder
             # (a restart briefly shows BOOTING, which would otherwise restart this clock every step)
-            if not inc["steps"] and time.time() - st.condition_since < float(self.ah["degraded_action_after_s"]):
+            after = float(self.ah["degraded_minor_after_s" if minor else "degraded_action_after_s"])
+            if not inc["steps"] and time.time() - st.condition_since < after:
                 return "wait"
             # small loss: gentlest first (miner restart, reboot) before any power cycle
             return "degraded_minor" if minor else "degraded"

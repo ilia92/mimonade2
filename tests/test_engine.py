@@ -130,7 +130,7 @@ class EngineTest(unittest.TestCase):
 
     def test_small_degradation_soft_restarts_when_reachable(self):
         srb, plug = self.dev(hashrate=700e6)   # -10%
-        app = make_app([rig("r1", srb, plug)], degraded_action_after_s=0)
+        app = make_app([rig("r1", srb, plug)], degraded_minor_after_s=0)
         calls = self._soft_recorder(app)
         esc = []
         app.escalate = lambda rig, text, buttons=None: esc.append(text)
@@ -146,20 +146,28 @@ class EngineTest(unittest.TestCase):
 
     def test_small_degradation_no_soft_channel_power_cycles(self):
         srb, plug = self.dev(hashrate=700e6)   # no ssh/hive: soft steps skipped, plug still works
-        app = make_app([rig("r1", srb, plug)], degraded_action_after_s=0)
+        app = make_app([rig("r1", srb, plug)], degraded_minor_after_s=0)
         app.poll_now()
         app.poll_now()
         self.assertTrue(wait_for(lambda: plug.switches == [False, True]), plug.switches)
 
     def test_small_degradation_ladder_disabled_only_notifies(self):
         srb, plug = self.dev(hashrate=700e6)
-        app = make_app([rig("r1", srb, plug)], degraded_action_after_s=0, ladders={"degraded_minor": []})
+        app = make_app([rig("r1", srb, plug)], degraded_minor_after_s=0, ladders={"degraded_minor": []})
         esc = []
         app.escalate = lambda rig, text, buttons=None: esc.append(text)
         for _ in range(4):
             app.poll_now()
         self.assertEqual(plug.switches, [])
         self.assertEqual(esc, [])
+
+    def test_small_degradation_waits_minor_after(self):
+        srb, plug = self.dev(hashrate=700e6)
+        app = make_app([rig("r1", srb, plug)], degraded_minor_after_s=3600, degraded_action_after_s=0)
+        for _ in range(3):
+            app.poll_now()
+        time.sleep(0.3)
+        self.assertEqual(plug.switches, [], "small dip must wait degraded_minor_after_s")
 
     def test_recovery_resolves_incident(self):
         srb, plug = self.dev()

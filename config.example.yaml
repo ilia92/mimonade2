@@ -53,7 +53,8 @@ autoheal:
   min_problem_s: 300                   # ...and last at least this long before anything happens
   degraded_pct: 5                      # below target by this much => "degraded"
   degraded_action_pct: 30              # power-cycle for degradation only if the loss is at least this...
-  degraded_action_after_s: 1800        # ...for at least this long (smaller losses: degraded_minor ladder)
+  degraded_action_after_s: 600         # ...for at least this long
+  degraded_minor_after_s: 300          # smaller losses: run the degraded_minor ladder after this long
   boot_grace_s: 600                    # after a (re)start, give the rig this long before judging it
   cooldown_s: 600                      # after a manual action, wait this long before auto-acting
   budget:                              # per rig, per calendar day, automatic actions only
