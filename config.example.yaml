@@ -51,9 +51,9 @@ autoheal:
   mode: dry_run                        # off | dry_run (log what it would do) | on
   debounce_polls: 3                    # a problem must be seen this many polls in a row...
   min_problem_s: 300                   # ...and last at least this long before anything happens
-  degraded_pct: 5                      # below target by this much => "degraded" (notify only)
-  degraded_action_pct: 30              # act on degradation only if the loss is at least this...
-  degraded_action_after_s: 1800        # ...for at least this long
+  degraded_pct: 5                      # below target by this much => "degraded"
+  degraded_action_pct: 30              # power-cycle for degradation only if the loss is at least this...
+  degraded_action_after_s: 1800        # ...for at least this long (smaller losses: degraded_minor ladder)
   boot_grace_s: 600                    # after a (re)start, give the rig this long before judging it
   cooldown_s: 600                      # after a manual action, wait this long before auto-acting
   budget:                              # per rig, per calendar day, automatic actions only
@@ -64,6 +64,7 @@ autoheal:
     miner_down: [miner_restart, power_cycle, soft_reboot]
     hung: [power_cycle, soft_reboot]
     degraded: [power_cycle, soft_reboot]
+    degraded_minor: [miner_restart, soft_reboot, power_cycle]   # 5-30% loss, only while the host answers; [] = notify only
     no_power: [power_cycle]
     relay_off: [power_on]
   wait_after: {miner_restart: 300, soft_reboot: 600, power_cycle: 900, power_on: 900}

@@ -121,6 +121,46 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(plug.switches, [])
         self.assertIn("r1", app.engine.incidents)
 
+    def _soft_recorder(self, app):
+        calls = []
+        app.actions.channel = lambda r, a: "ssh" if a in ("miner_restart", "soft_reboot", "shutdown") else (
+            "tasmota" if a in ("power_on", "power_off", "power_cycle", "reset_energy") else "internal")
+        app.actions._soft = lambda r, a: (calls.append(a), (True, "fake"))[1]
+        return calls
+
+    def test_small_degradation_soft_restarts_when_reachable(self):
+        srb, plug = self.dev(hashrate=700e6)   # -10%
+        app = make_app([rig("r1", srb, plug)], degraded_action_after_s=0)
+        calls = self._soft_recorder(app)
+        esc = []
+        app.escalate = lambda rig, text, buttons=None: esc.append(text)
+        for _ in range(8):
+            app.poll_now()
+            wait_for(lambda: not app.actions.busy("r1"), 5)
+            app.store.delete("boot_until:r1")
+        self.assertEqual(calls[:2], ["miner_restart", "soft_reboot"])
+        self.assertTrue(wait_for(lambda: plug.switches == [False, True]), plug.switches)
+        self.assertEqual([a["action"] for a in reversed(app.store.actions(rig="r1"))],
+                         ["miner_restart", "soft_reboot", "power_cycle"])
+        self.assertTrue(any("restarts did not restore" in t for t in esc), esc)
+
+    def test_small_degradation_no_soft_channel_power_cycles(self):
+        srb, plug = self.dev(hashrate=700e6)   # no ssh/hive: soft steps skipped, plug still works
+        app = make_app([rig("r1", srb, plug)], degraded_action_after_s=0)
+        app.poll_now()
+        app.poll_now()
+        self.assertTrue(wait_for(lambda: plug.switches == [False, True]), plug.switches)
+
+    def test_small_degradation_ladder_disabled_only_notifies(self):
+        srb, plug = self.dev(hashrate=700e6)
+        app = make_app([rig("r1", srb, plug)], degraded_action_after_s=0, ladders={"degraded_minor": []})
+        esc = []
+        app.escalate = lambda rig, text, buttons=None: esc.append(text)
+        for _ in range(4):
+            app.poll_now()
+        self.assertEqual(plug.switches, [])
+        self.assertEqual(esc, [])
+
     def test_recovery_resolves_incident(self):
         srb, plug = self.dev()
         app = make_app([rig("r1", srb, plug)], mode="off")

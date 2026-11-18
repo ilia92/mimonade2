@@ -70,6 +70,11 @@ def classify(rig: Rig, st: RigState, desired_on: bool, boot_until: float, ah: di
     return HUNG, "not reachable"
 
 
+def host_answers(st: RigState) -> bool:
+    """The rig's OS is up (ping or miner API answers), so a soft restart can reach it."""
+    return bool(st.reachable) or (st.miner is not None and st.miner.ok)
+
+
 def degraded_loss(st: RigState) -> float:
     if not st.target or st.hashrate is None:
         return 0.0
@@ -283,11 +288,15 @@ class Engine:
         c = st.condition
         if c == DEGRADED:
             loss = degraded_loss(st)
-            if loss < float(self.ah["degraded_action_pct"]):
-                return None      # small loss: notify only, never restart for it
-            if time.time() - st.condition_since < float(self.ah["degraded_action_after_s"]):
+            minor = loss < float(self.ah["degraded_action_pct"])
+            if minor and not (self.ah["ladders"].get("degraded_minor") and host_answers(st)):
+                return None      # small loss on a host we cannot reach softly: notify only
+            # wait only before the first step; afterwards the wait_after windows pace the ladder
+            # (a restart briefly shows BOOTING, which would otherwise restart this clock every step)
+            if not inc["steps"] and time.time() - st.condition_since < float(self.ah["degraded_action_after_s"]):
                 return "wait"
-            return "degraded"
+            # small loss: gentlest first (miner restart, reboot) before any power cycle
+            return "degraded_minor" if minor else "degraded"
         return c
 
     def _advance(self, rig: Rig, st: RigState, inc: dict, hold: str):
@@ -318,6 +327,8 @@ class Engine:
             # minor degradation: one notice (already sent on open), no action, no escalation
             return
         if blocked:
+            if key == "degraded_minor":
+                return   # a small dip is not worth a page just because auto-heal may not act
             if blocked != "muted":
                 self._escalate(rig, st, inc, f"auto-heal not attempted: {blocked}")
             return
@@ -342,6 +353,14 @@ class Engine:
             else:
                 inc["notes"].append(f"{step} refused: {res.detail}")
                 inc["steps"].append(f"{step}(refused)")
+            return
+
+        if key == "degraded_minor":
+            if not inc["steps"]:
+                return   # no soft channel / budget: nothing was tried, stay at the open notice
+            # the whole ladder did not bring the hashrate back: likely hardware (a dead GPU/riser).
+            # No AI round for a small loss - tell the owner.
+            self._escalate(rig, st, inc, "restarts did not restore the hashrate (hardware? check the GPUs)")
             return
 
         # L1 exhausted -> L2 (AI) once, then L3
