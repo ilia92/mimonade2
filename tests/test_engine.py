@@ -138,10 +138,10 @@ class EngineTest(unittest.TestCase):
             app.poll_now()
             wait_for(lambda: not app.actions.busy("r1"), 5)
             app.store.delete("boot_until:r1")
-        self.assertEqual(calls[:2], ["miner_restart", "soft_reboot"])
+        self.assertEqual(calls[:1], ["soft_reboot"])
         self.assertTrue(wait_for(lambda: plug.switches == [False, True]), plug.switches)
         self.assertEqual([a["action"] for a in reversed(app.store.actions(rig="r1"))],
-                         ["miner_restart", "soft_reboot", "power_cycle"])
+                         ["soft_reboot", "power_cycle"])
         self.assertTrue(any("restarts did not restore" in t for t in esc), esc)
 
     def test_small_degradation_no_soft_channel_power_cycles(self):

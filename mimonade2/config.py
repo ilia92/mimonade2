@@ -73,7 +73,7 @@ DEFAULTS: dict = {
             "miner_down": ["miner_restart", "power_cycle", "soft_reboot"],
             "hung": ["power_cycle", "soft_reboot"],
             "degraded": ["power_cycle", "soft_reboot"],
-            "degraded_minor": ["miner_restart", "soft_reboot", "power_cycle"],   # loss < degraded_action_pct, host reachable
+            "degraded_minor": ["soft_reboot", "power_cycle"],   # loss < degraded_action_pct, host reachable
             "no_power": ["power_cycle"],
             "relay_off": ["power_on"],
         },

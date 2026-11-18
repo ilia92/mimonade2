@@ -64,7 +64,7 @@ autoheal:
     miner_down: [miner_restart, power_cycle, soft_reboot]
     hung: [power_cycle, soft_reboot]
     degraded: [power_cycle, soft_reboot]
-    degraded_minor: [miner_restart, soft_reboot, power_cycle]   # 5-30% loss, only while the host answers; [] = notify only
+    degraded_minor: [soft_reboot, power_cycle]   # 5-30% loss, only while the host answers; [] = notify only
     no_power: [power_cycle]
     relay_off: [power_on]
   wait_after: {miner_restart: 300, soft_reboot: 600, power_cycle: 900, power_on: 900}
