@@ -39,6 +39,13 @@ and it has light and dark themes and works on a phone. It refreshes every 15 s.
 
 ![Status page](docs/status-page.png)
 
+**⚙ Settings** (header button) edits almost every tunable at runtime: auto-heal thresholds and timings,
+budgets, ladders (add / remove / reorder steps), outage safety, polling, history, alerts, economics, AI
+and location. Each value shows the config-file value next to it. Saved changes are stored as overrides in
+the state DB, apply on the next poll without a restart, survive restarts and `reload`, and "reset to config
+file" drops them again. Secrets, the listen address, the rigs and the SSH commands stay in the config file.
+Saving needs the API token, like every other write.
+
 ## Escalation: how a problem is handled
 
 ```
@@ -133,6 +140,7 @@ Write calls need the token (`Authorization: Bearer …` or `X-API-Token: …`). 
 | POST/DELETE | `/api/v1/rigs/{NAME\|all}/maintenance` (`{"minutes":120,"reason":"GPU swap"}`, minutes optional) | maintenance mode: monitor only, no automatic actions |
 | POST | `/api/v1/rigs/NAME/ack` | acknowledge an escalation |
 | GET/POST | `/api/v1/autoheal` (`{"mode":"on"}`) | mode |
+| GET/POST/DELETE | `/api/v1/settings` (`{"values":{"autoheal.min_problem_s":180,"autoheal.ladders.degraded_minor":["soft_reboot","power_cycle"]}}`, `null` = back to the config file; DELETE resets all) | runtime settings |
 | GET/POST/DELETE | `/api/v1/schedules[/ID\|all]` (`{"action":"stop","at":"sunset-15","rigs":["all"],"days":"mon,tue","once":false}`) | schedules |
 | GET | `/api/v1/events`, `/api/v1/actions`, `/api/v1/incidents`, `/api/v1/budget`, `/api/v1/economics` | history |
 | POST | `/api/v1/poll`, `/api/v1/config/reload`, `/api/v1/custom/NAME` | maintenance |

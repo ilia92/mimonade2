@@ -154,7 +154,33 @@ def _api_ah(app, req):
     return Resp(200, {"mode": app.cfg.autoheal["mode"], "hold": app.engine.hold_reason})
 
 
+@route("GET", "/api/v1/settings")
+def _api_settings(app, req):
+    return Resp(200, {"settings": app.settings.describe()})
+
+
 # ---------------------------------------------------------------- API v1 (write)
+@route("POST", "/api/v1/settings", write=True)
+def _api_settings_set(app, req):
+    values = req.b("values", req.body if isinstance(req.body, dict) else None)
+    if not isinstance(values, dict) or not values:
+        return err(400, 'body must be {"values": {"section.key": value, ...}} (null resets to the config file)')
+    try:
+        changes = app.settings.update(values, by="api")
+    except ValueError as e:
+        return err(400, str(e))
+    return Resp(200, {"ok": True, "changes": changes, "settings": app.settings.describe()})
+
+
+@route("DELETE", "/api/v1/settings", write=True)
+def _api_settings_reset(app, req):
+    try:
+        changes = app.settings.reset_all(by="api")
+    except ValueError as e:
+        return err(400, str(e))
+    return Resp(200, {"ok": True, "changes": changes, "settings": app.settings.describe()})
+
+
 @route("POST", r"/api/v1/rigs/(?P<rig>[^/]+)/actions/(?P<action>[a-z_]+)", write=True)
 def _api_action(app, req):
     try:

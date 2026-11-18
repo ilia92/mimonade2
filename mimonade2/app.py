@@ -17,6 +17,7 @@ from .economics import Economics
 from .health import ICON, PROBLEMS, Engine
 from .poller import Poller
 from .scheduler import Scheduler
+from .settings import Settings
 from .store import Store
 from .telegram import TelegramBot, esc
 from .util import fmt_duration, fmt_hash, log
@@ -40,9 +41,8 @@ class App:
     def __init__(self, cfg: config_mod.Config):
         self.cfg = cfg
         self.store = Store(cfg.storage["path"])
-        mode = self.store.get("override:autoheal_mode")
-        if mode in config_mod.MODES:
-            cfg.autoheal["mode"] = mode
+        self.settings = Settings(self)
+        self.settings.apply(cfg)      # UI overrides (incl. auto-heal mode) on top of the config file
         self.hive = self._make_hive(cfg)
         self.actions = Actions(self)
         self.poller = Poller(self)
@@ -162,7 +162,7 @@ class App:
 
     def reload(self):
         new = config_mod.load(self.cfg.path)
-        new.autoheal["mode"] = self.cfg.autoheal["mode"]
+        self.settings.apply(new)      # UI overrides survive a reload
         if (new.hive.get("token"), new.hive.get("api_url")) != (self.cfg.hive.get("token"), self.cfg.hive.get("api_url")):
             self.hive = self._make_hive(new)
         self.cfg = new

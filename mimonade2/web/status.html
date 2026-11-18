@@ -191,6 +191,63 @@ td.when { white-space: nowrap; color: var(--muted); font-variant-numeric: tabula
 
 #toast { position: fixed; bottom: 16px; left: 16px; right: 16px; margin: auto; max-width: 520px; background: var(--text); color: var(--bg);
   padding: 10px 14px; border-radius: 10px; display: none; z-index: 9; white-space: pre-line; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+/* ---------- settings */
+dialog#settings { width: min(860px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--line);
+  border-radius: 14px; background: var(--card); color: var(--text); box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+dialog#settings[open] { display: flex; flex-direction: column; overflow: hidden; }
+dialog#settings::backdrop { background: rgba(10,14,18,.45); }
+@media (max-width: 640px) { dialog#settings { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; margin: 0; } }
+.sform { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.shead, .sfoot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.shead h3 { margin: 0; font-size: 15px; flex: 1; min-width: 0; }
+.shead input { width: 200px; min-width: 0; flex: 0 1 200px; }
+.shead #sclose { order: 3; }
+@media (max-width: 560px) { .shead input { order: 4; flex: 1 1 100%; width: auto; } }
+.sfoot { border-bottom: 0; border-top: 1px solid var(--line); background: var(--card2); }
+.sfoot .sp { flex: 1; }
+.sfoot .note { font-size: 12px; color: var(--muted); }
+@media (max-width: 560px) { .sfoot .note { display: none; } }
+button.primary { background: var(--info); border-color: var(--info); color: #fff; font-weight: 600; }
+button.primary:disabled { background: var(--chip); border-color: var(--line); color: var(--muted); }
+.sbody { overflow-y: auto; padding: 4px 16px 16px; flex: 1; min-height: 0; }
+.sgroup h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 6px; font-weight: 600; }
+.srow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 260px); gap: 4px 16px; padding: 9px 0; border-top: 1px solid var(--line); align-items: center; }
+@media (max-width: 560px) { .srow { grid-template-columns: minmax(0, 1fr); } }
+.srow .lbl { font-weight: 550; font-size: 13px; }
+.srow .lbl code { font-size: 11px; color: var(--faint); font-weight: 400; margin-left: 6px; overflow-wrap: anywhere; }
+.srow .hlp { font-size: 12px; color: var(--muted); margin-top: 1px; }
+.srow .ctl { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 560px) { .srow .ctl { justify-content: flex-start; } }
+.srow .ctl input[type=number], .srow .ctl input[type=text], .srow .ctl select { width: 120px; }
+.srow .unit { font-size: 12px; color: var(--muted); min-width: 24px; }
+.srow .human { font-size: 11px; color: var(--faint); width: 100%; text-align: right; }
+@media (max-width: 560px) { .srow .human { text-align: left; } }
+.srow .meta { grid-column: 1 / -1; font-size: 11px; color: var(--faint); display: flex; gap: 8px; flex-wrap: wrap; }
+.srow .meta:empty { display: none; }
+.srow.dirty { background: linear-gradient(90deg, var(--info-bg), transparent 70%); }
+.srow.over .lbl::after { content: "UI"; font-size: 9px; font-weight: 700; color: var(--info); background: var(--info-bg);
+  padding: 1px 5px; border-radius: 4px; margin-left: 6px; vertical-align: middle; letter-spacing: .04em; }
+.srow.bad input { border-color: var(--bad); }
+.linkbtn { border: 0; background: transparent; padding: 0; color: var(--info); font-size: 11px; cursor: pointer; }
+.ladder { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: flex-end; }
+@media (max-width: 560px) { .ladder { justify-content: flex-start; } }
+.ladder .step { font-size: 11px; padding: 2px 4px 2px 8px; border-radius: 99px; background: var(--chip); display: inline-flex; align-items: center; gap: 2px; }
+.ladder .step button { border: 0; background: transparent; padding: 0 4px; font-size: 11px; color: var(--muted); }
+.ladder .step button:hover { color: var(--bad); }
+.ladder .arrow { color: var(--faint); font-size: 11px; }
+.ladder select { width: auto !important; font-size: 11px; padding: 2px 6px; }
+.ladder .none { font-size: 11px; color: var(--faint); }
+.switch { position: relative; width: 36px; height: 20px; flex: none; }
+.switch input { opacity: 0; width: 100%; height: 100%; margin: 0; position: absolute; cursor: pointer; }
+.switch i { position: absolute; inset: 0; border-radius: 99px; background: var(--chip); border: 1px solid var(--line); pointer-events: none; transition: background .15s; }
+.switch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--card);
+  box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .15s; }
+.switch input:checked + i { background: var(--ok); border-color: var(--ok); }
+.switch input:checked + i::after { transform: translateX(16px); }
+.switch input:focus-visible + i { outline: 2px solid var(--info); outline-offset: 2px; }
+.serr { color: var(--bad); font-size: 12px; padding: 0 16px; }
+.serr:empty { display: none; }
+
 footer { text-align: center; color: var(--faint); font-size: 12px; padding: 0 16px 24px; }
 footer a { color: inherit; }
 </style>
@@ -211,6 +268,7 @@ footer a { color: inherit; }
         <button data-mode="off" role="radio">off</button><button data-mode="dry_run" role="radio">dry run</button><button data-mode="on" role="radio">on</button>
       </div>
       <button id="recheck" title="Poll all rigs now">↻ Re-check</button>
+      <button id="openSettings" title="Settings">⚙ Settings</button>
       <button id="theme" class="icon" title="Toggle theme" aria-label="Toggle theme">◐</button>
     </div>
   </div>
@@ -242,6 +300,24 @@ footer a { color: inherit; }
   </div>
 </main>
 <footer>mimonade2 · <a href="/metrics">metrics</a> · <a href="/api/v1/status">API</a></footer>
+<dialog id="settings" aria-labelledby="stitle">
+  <form class="sform" method="dialog" onsubmit="return false">
+    <div class="shead">
+      <h3 id="stitle">Settings</h3>
+      <input id="sq" type="search" placeholder="Search settings…" aria-label="Search settings">
+      <button type="button" id="sclose" class="icon" aria-label="Close">✕</button>
+    </div>
+    <div class="sbody" id="sbody"><p class="muted">loading…</p></div>
+    <div class="serr" id="serr"></div>
+    <div class="sfoot">
+      <button type="button" id="sresetall" class="danger" title="Drop every UI override: the config file applies again">Reset all to config file</button>
+      <span class="sp"></span>
+      <span class="note" id="snote">Changes apply on the next poll – no restart.</span>
+      <button type="button" id="scancel">Cancel</button>
+      <button type="button" id="ssave" class="primary" disabled>Save</button>
+    </div>
+  </form>
+</dialog>
 <div id="toast" role="status"></div>
 <script>
 "use strict";
@@ -568,6 +644,144 @@ $("#theme").addEventListener("click", () => {
   const next = cur === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = next; store("m2theme", next);
 });
+// ---------------------------------------------------------------- settings
+const ACTION_NAMES = {miner_restart: "miner restart", soft_reboot: "soft reboot", power_cycle: "power cycle",
+                      power_on: "power on", power_off: "power off", shutdown: "shutdown"};
+let S = [], draft = {};
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function human(sec) {
+  if (sec == null || isNaN(sec) || sec < 60) return "";
+  if (sec < 3600) return "= " + +(sec / 60).toFixed(1) + " min";
+  if (sec < 172800) return "= " + +(sec / 3600).toFixed(2) + " h";
+  return "= " + +(sec / 86400).toFixed(1) + " days";
+}
+const showVal = (v) => Array.isArray(v) ? (v.length ? v.map((x) => ACTION_NAMES[x] || x).join(" → ") : "none") : v === "" ? "empty" : String(v);
+function cur(s) { return s.key in draft ? draft[s.key] : s.value; }
+
+function ctl(s) {
+  const v = cur(s), id = "s_" + s.key.replace(/\./g, "_"), k = esc(s.key);
+  if (s.type === "bool")
+    return '<label class="switch"><input type="checkbox" id="' + id + '" data-skey="' + k + '"' + (v ? " checked" : "") + '><i></i></label>';
+  if (s.type === "enum")
+    return '<select id="' + id + '" data-skey="' + k + '">' + s.choices.map((c) => "<option" + (c === v ? " selected" : "") + ">" + esc(c) + "</option>").join("") + "</select>";
+  if (s.type === "ladder") {
+    const left = Object.keys(ACTION_NAMES).filter((a) => !v.includes(a));
+    return '<div class="ladder">' + (v.length ? v.map((a, i) => (i ? '<span class="arrow">→</span>' : "") +
+        '<span class="step">' + esc(ACTION_NAMES[a] || a) + '<button type="button" data-ldel="' + k + '" data-i="' + i + '" aria-label="remove">✕</button></span>').join("")
+        : '<span class="none">notify only</span>') +
+      (left.length ? '<select data-ladd="' + k + '" aria-label="add step"><option value="">+ add</option>' + left.map((a) => '<option value="' + a + '">' + esc(ACTION_NAMES[a]) + "</option>").join("") + "</select>" : "") +
+      "</div>";
+  }
+  if (s.type === "int" || s.type === "float")
+    return '<input type="number" id="' + id + '" data-skey="' + k + '" value="' + esc(v) + '" step="' + (s.type === "int" ? 1 : "any") + '"' +
+      (s.min != null ? ' min="' + s.min + '"' : "") + (s.max != null ? ' max="' + s.max + '"' : "") + ">" +
+      '<span class="unit">' + esc(s.unit || "") + "</span>" + (s.unit === "s" ? '<span class="human">' + human(+v) + "</span>" : "");
+  return '<input type="text" id="' + id + '" data-skey="' + k + '" value="' + esc(v) + '"' + (s.type === "time" ? ' placeholder="HH:MM" inputmode="numeric"' : "") + ">";
+}
+function row(s) {
+  const dirty = s.key in draft && !same(draft[s.key], s.value);
+  const meta = [];
+  if (s.overridden || dirty) meta.push("config file: <b>" + esc(showVal(s.file_value)) + "</b>");
+  if (dirty && !same(s.value, s.file_value)) meta.push("was: " + esc(showVal(s.value)));
+  const reset = (s.overridden && !same(cur(s), s.file_value)) || (dirty && !same(draft[s.key], s.file_value))
+    ? '<button type="button" class="linkbtn" data-sreset="' + esc(s.key) + '">reset to config file</button>' : "";
+  if (dirty) meta.push('<button type="button" class="linkbtn" data-sundo="' + esc(s.key) + '">undo</button>');
+  return '<div class="srow' + (dirty ? " dirty" : "") + (s.overridden ? " over" : "") + '" data-row="' + esc(s.key) + '">' +
+    '<div><div class="lbl"><label for="s_' + esc(s.key.replace(/\./g, "_")) + '">' + esc(s.label) + "</label><code>" + esc(s.key) + "</code></div>" +
+    (s.help ? '<div class="hlp">' + esc(s.help) + "</div>" : "") + "</div>" +
+    '<div class="ctl">' + ctl(s) + "</div>" +
+    '<div class="meta">' + meta.join(" · ") + (reset ? " " + reset : "") + "</div></div>";
+}
+function renderSettings() {
+  const q = $("#sq").value.trim().toLowerCase();
+  const groups = {};
+  for (const s of S) {
+    if (q && !(s.label + " " + s.key + " " + s.help + " " + s.group).toLowerCase().includes(q)) continue;
+    (groups[s.group] = groups[s.group] || []).push(s);
+  }
+  const focus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.skey : null;
+  $("#sbody").innerHTML = Object.entries(groups).map(([g, list]) => '<div class="sgroup"><h4>' + esc(g) + "</h4>" + list.map(row).join("") + "</div>").join("") ||
+    '<p class="muted">No setting matches.</p>';
+  if (focus) { const el = document.querySelector('[data-skey="' + CSS.escape(focus) + '"]'); if (el) { el.focus(); if (el.setSelectionRange && el.type === "text") el.setSelectionRange(el.value.length, el.value.length); } }
+  const n = Object.keys(draft).filter((k) => { const s = S.find((x) => x.key === k); return s && !same(draft[k], s.value); }).length;
+  const b = $("#ssave"); b.disabled = !n; b.textContent = n ? "Save " + n + " change" + (n > 1 ? "s" : "") : "Save";
+  const over = S.filter((s) => s.overridden).length;
+  $("#sresetall").disabled = !over;
+  $("#sresetall").textContent = "Reset all to config file" + (over ? " (" + over + ")" : "");
+}
+function setDraft(key, v) {
+  const s = S.find((x) => x.key === key);
+  if (same(v, s.value)) delete draft[key]; else draft[key] = v;
+}
+async function openSettings() {
+  draft = {}; $("#serr").textContent = ""; $("#sq").value = "";
+  const dlg = $("#settings"); if (!dlg.open) dlg.showModal();
+  try { S = (await api("GET", "/api/v1/settings")).settings; renderSettings(); }
+  catch (e) { $("#sbody").innerHTML = '<p class="neg">⛔ ' + esc(e.message) + "</p>"; }
+}
+function closeSettings() {
+  const n = Object.keys(draft).length;
+  if (n && !confirm("Discard " + n + " unsaved change" + (n > 1 ? "s" : "") + "?")) return;
+  draft = {}; $("#settings").close();
+}
+async function saveSettings(values) {
+  $("#serr").textContent = "";
+  try {
+    const r = await api("POST", "/api/v1/settings", {values});
+    S = r.settings; draft = {}; renderSettings();
+    toast(r.changes.length ? "⚙ saved:\n" + r.changes.join("\n") : "⚙ nothing changed");
+    load();
+  } catch (e) { $("#serr").textContent = "⛔ " + e.message; }
+}
+$("#openSettings").addEventListener("click", openSettings);
+$("#sclose").addEventListener("click", closeSettings);
+$("#scancel").addEventListener("click", closeSettings);
+$("#settings").addEventListener("cancel", (e) => { e.preventDefault(); closeSettings(); });
+$("#sq").addEventListener("input", renderSettings);
+$("#ssave").addEventListener("click", () => {
+  const vals = {};
+  for (const [k, v] of Object.entries(draft)) vals[k] = v;
+  saveSettings(vals);
+});
+$("#sresetall").addEventListener("click", async () => {
+  const over = S.filter((s) => s.overridden);
+  if (!confirm("Drop all " + over.length + " UI override(s)? The config-file values apply again:\n\n" + over.map((s) => s.label + " → " + showVal(s.file_value)).join("\n"))) return;
+  try { const r = await api("DELETE", "/api/v1/settings"); S = r.settings; draft = {}; renderSettings(); toast("⚙ reset to config file"); load(); }
+  catch (e) { $("#serr").textContent = "⛔ " + e.message; }
+});
+$("#sbody").addEventListener("change", (e) => {
+  const t = e.target, k = t.dataset.skey || t.dataset.ladd;
+  if (!k) return;
+  const s = S.find((x) => x.key === k);
+  if (t.dataset.ladd) { if (!t.value) return; setDraft(k, cur(s).concat([t.value])); }
+  else if (s.type === "bool") setDraft(k, t.checked);
+  else if (s.type === "enum") setDraft(k, t.value);
+  renderSettings();
+});
+$("#sbody").addEventListener("input", (e) => {
+  const t = e.target, k = t.dataset.skey;
+  if (!k || t.type === "checkbox" || t.tagName === "SELECT") return;
+  const s = S.find((x) => x.key === k);
+  let v = t.value;
+  if (s.type === "int" || s.type === "float") {
+    if (v === "" || isNaN(+v)) { t.closest(".srow").classList.add("bad"); return; }
+    v = +v; t.closest(".srow").classList.remove("bad");
+    const h = t.parentElement.querySelector(".human"); if (h) h.textContent = human(v);
+  }
+  setDraft(k, v);
+  // refresh only the row's meta/flags, keep typing focus and caret
+  const r = t.closest(".srow"), tmp = document.createElement("div"); tmp.innerHTML = row(s);
+  const nr = tmp.firstChild; r.className = nr.className; r.querySelector(".meta").outerHTML = nr.querySelector(".meta").outerHTML;
+  const n = Object.keys(draft).length, b = $("#ssave"); b.disabled = !n; b.textContent = n ? "Save " + n + " change" + (n > 1 ? "s" : "") : "Save";
+});
+$("#sbody").addEventListener("click", (e) => {
+  const t = e.target.closest("button"); if (!t) return;
+  const ds = t.dataset;
+  if (ds.ldel) { const s = S.find((x) => x.key === ds.ldel); const v = cur(s).slice(); v.splice(+ds.i, 1); setDraft(ds.ldel, v); renderSettings(); }
+  else if (ds.sundo) { delete draft[ds.sundo]; renderSettings(); }
+  else if (ds.sreset) { const s = S.find((x) => x.key === ds.sreset); if (s.overridden) draft[s.key] = null; else delete draft[s.key]; saveSettings({[s.key]: null}); }
+});
+
 const savedTheme = store("m2theme"); if (savedTheme) document.documentElement.dataset.theme = savedTheme;
 load(); setInterval(load, 15000); setInterval(renderSub, 5000);
 </script>
