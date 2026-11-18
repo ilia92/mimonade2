@@ -53,6 +53,23 @@ class WebTest(unittest.TestCase):
         self.assertIn("mimonade2_rig_hashrate_hs", text)
         self.assertEqual(self.req("GET", "/test", token=None), (200, "Test PASS!"))
 
+    def test_settings_api(self):
+        code, body = self.req("GET", "/api/v1/settings", token=None)
+        self.assertEqual(code, 200)
+        keys = {s["key"] for s in body["settings"]}
+        self.assertIn("autoheal.degraded_minor_after_s", keys)
+        self.assertFalse(any("token" in k or "api_key" in k for k in keys))
+        self.assertEqual(self.req("POST", "/api/v1/settings", {"values": {"autoheal.cooldown_s": 5}}, token="wrong")[0], 401)
+        code, body = self.req("POST", "/api/v1/settings", {"values": {"autoheal.cooldown_s": 5}})
+        self.assertEqual(code, 200, body)
+        self.assertEqual(self.app.cfg.autoheal["cooldown_s"], 5)
+        code, body = self.req("POST", "/api/v1/settings", {"values": {"autoheal.cooldown_s": -5}})
+        self.assertEqual(code, 400)
+        self.assertIn("at least", body["error"])
+        code, body = self.req("DELETE", "/api/v1/settings")
+        self.assertEqual(code, 200)
+        self.assertEqual(self.app.cfg.autoheal["cooldown_s"], 0)   # file value from make_app
+
     def test_write_requires_token(self):
         code, body = self.req("POST", "/api/v1/autoheal", {"mode": "dry_run"}, token="wrong")
         self.assertEqual(code, 401)

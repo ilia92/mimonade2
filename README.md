@@ -39,6 +39,13 @@ and it has light and dark themes and works on a phone. It refreshes every 15 s.
 
 ![Status page](docs/status-page.png)
 
+**⚙ Settings** (header button) edits almost every tunable at runtime: auto-heal thresholds and timings,
+budgets, ladders (add / remove / reorder steps), outage safety, polling, history, alerts, economics, AI
+and location. Each value shows the config-file value next to it. Saved changes are stored as overrides in
+the state DB, apply on the next poll without a restart, survive restarts and `reload`, and "reset to config
+file" drops them again. Secrets, the listen address, the rigs and the SSH commands stay in the config file.
+Saving needs the API token, like every other write.
+
 ## Escalation: how a problem is handled
 
 ```
@@ -47,7 +54,8 @@ problem seen ──► debounce (N polls and T minutes) ──► mass event / p
                                               ▼
                L1 ladder for the condition (skips steps with no channel or no budget left)
                  miner_down: miner_restart ─► power_cycle ─► soft_reboot
-                 hung / degraded(≥30% for 30 min): power_cycle ─► soft_reboot
+                 hung / degraded(≥30% for 10 min): power_cycle ─► soft_reboot
+                 degraded(5–30% for 5 min, host reachable): soft_reboot ─► power_cycle
                  no_power: power_cycle (once)   relay_off: power_on (never paused)
                power steps are staggered fleet-wide (wake_stagger_s) to spare the breaker
                wait for the recovery window after each step
@@ -59,7 +67,13 @@ problem seen ──► debounce (N polls and T minutes) ──► mass event / p
                L3 Telegram: diagnosis + what was tried + buttons
 ```
 
-Small degradations (5–30 % below target) only notify; they never cause a restart.
+Small degradations (5–30 % below target), e.g. one GPU dropped out: if one lasts `degraded_minor_after_s`
+and the host still answers, the `degraded_minor` ladder tries a soft reboot, then a power
+cycle (graceful shutdown first) - each step only if the previous one did not help, within the daily budgets.
+That wait applies before the first step only; then `wait_after` paces the steps.
+Typical timeline: soft reboot ~5 min after the dip, power cycle ~10 min after the reboot, alert ~15 min later.
+Tune with `min_problem_s`, `degraded_minor_after_s`, `wait_after` and `boot_grace_s`. If nothing helps you get one L3 alert (no AI round).
+Unreachable hosts and `degraded_minor: []` only notify.
 
 ## What happens when HiveOS is down?
 
@@ -126,6 +140,7 @@ Write calls need the token (`Authorization: Bearer …` or `X-API-Token: …`). 
 | POST/DELETE | `/api/v1/rigs/{NAME\|all}/maintenance` (`{"minutes":120,"reason":"GPU swap"}`, minutes optional) | maintenance mode: monitor only, no automatic actions |
 | POST | `/api/v1/rigs/NAME/ack` | acknowledge an escalation |
 | GET/POST | `/api/v1/autoheal` (`{"mode":"on"}`) | mode |
+| GET/POST/DELETE | `/api/v1/settings` (`{"values":{"autoheal.min_problem_s":180,"autoheal.ladders.degraded_minor":["soft_reboot","power_cycle"]}}`, `null` = back to the config file; DELETE resets all) | runtime settings |
 | GET/POST/DELETE | `/api/v1/schedules[/ID\|all]` (`{"action":"stop","at":"sunset-15","rigs":["all"],"days":"mon,tue","once":false}`) | schedules |
 | GET | `/api/v1/events`, `/api/v1/actions`, `/api/v1/incidents`, `/api/v1/budget`, `/api/v1/economics` | history |
 | POST | `/api/v1/poll`, `/api/v1/config/reload`, `/api/v1/custom/NAME` | maintenance |
