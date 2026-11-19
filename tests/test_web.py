@@ -53,6 +53,16 @@ class WebTest(unittest.TestCase):
         self.assertIn("mimonade2_rig_hashrate_hs", text)
         self.assertEqual(self.req("GET", "/test", token=None), (200, "Test PASS!"))
 
+    def test_payouts_api(self):
+        self.app.store.add_payouts("herominers", "XEL", "w", [(time.time() - 3600, 0.5)])
+        code, body = self.req("GET", "/api/v1/payouts?days=2", token=None)
+        self.assertEqual(code, 200)
+        self.assertEqual(body["totals"], {"XEL": 0.5})
+        self.assertEqual(body["payouts"][0]["count"], 1)
+        self.assertEqual(self.req("GET", "/api/v1/payouts?group=week", token=None)[0], 400)
+        _, text = self.req("GET", "/metrics", token=None)
+        self.assertIn('mimonade2_pool_payouts_coins_total{pool="herominers",coin="XEL"} 0.5', text)
+
     def test_settings_api(self):
         code, body = self.req("GET", "/api/v1/settings", token=None)
         self.assertEqual(code, 200)

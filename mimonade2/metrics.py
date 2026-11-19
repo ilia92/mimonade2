@@ -160,6 +160,10 @@ def render(app) -> str:
         g("pool_balance_coins", "Unpaid balance on the pool", pl, p.get("balance"))
         g("pool_paid_coins_total", "Total paid by the pool", pl, p.get("paid"), "counter")
         g("pool_daily_income_coins", "Average daily payouts (last 7 days)", pl, p.get("daily_income"))
+    for row in app.store.payout_totals():
+        pl = {"pool": row["pool"], "coin": row["coin"] or ""}
+        g("pool_payouts_coins_total", "Sum of pool payouts recorded by mimonade2", pl, row["amount"], "counter")
+        g("pool_payouts_total", "Number of pool payouts recorded by mimonade2", pl, row["n"], "counter")
 
     for row in app.store.action_totals():
         result = "dry_run" if row["mode"] == "dry_run" else ("refused" if row["mode"] == "refused"

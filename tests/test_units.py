@@ -263,7 +263,10 @@ class PearlhashPoolTest(unittest.TestCase):
                 {"epoch_label": "2020-01-01 11:00:00 UTC .. 2020-01-01 12:00:00 UTC", "amount": 0.6, "coin_type": "pearl"},
                 {"epoch_label": "2020-01-01 12:00:00 UTC .. 2020-01-01 13:00:00 UTC", "amount": 0.4, "coin_type": "pearl"},
                 {"epoch_label": "2099-01-01 12:00:00 UTC .. 2099-01-01 13:00:00 UTC", "amount": 9.0, "coin_type": "pearl"}]},
-            "balance_transactions": []}
+            "balance_transactions": [
+                {"amount": 0.6, "reason": "Epoch 2020-01-01 11:00:00 UTC .. 2020-01-01 12:00:00 UTC credit",
+                 "timestamp": 1577880000000, "coin_type": "pearl"},
+                {"amount": -1.25, "reason": "Auto Payment", "timestamp": 1577883600500, "coin_type": "pearl"}]}
         with mock.patch.object(pools, "http_json", return_value=sample):
             r = pools.fetch_pool("pool.pearlhash.xyz:9000", "prl1wallet")
         self.assertEqual((r["pool"], r["coin"], r["balance"]), ("pearlhash.xyz", "PRL", 1.5))
@@ -271,6 +274,33 @@ class PearlhashPoolTest(unittest.TestCase):
         self.assertEqual(r["workers"]["rig1"]["hashrate"], 170e12)
         self.assertEqual(r["hashrate"], 200e12)
         self.assertTrue(pools.pool_supported("pool.pearlhash.xyz:9000"))
+        self.assertEqual(r["payments"], [(1577883600.5, 1.25)])     # only the payout, as a positive amount
+
+
+class PayoutStoreTest(unittest.TestCase):
+    def test_dedup_totals_and_daily(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        from mimonade2.economics import Economics
+        from mimonade2.store import Store
+        s = Store(":memory:")
+        day = 86400 * 20000                                   # some UTC midnight
+        pays = [(day + 3600, 1.0), (day + 7200, 2.0), (day + 86400 + 60, 4.0)]
+        self.assertEqual(s.add_payouts("pearlhash.xyz", "PRL", "w", pays), 3)
+        self.assertEqual(s.add_payouts("pearlhash.xyz", "PRL", "w", pays[1:]), 0)   # seen again -> ignored
+        self.assertEqual(s.payout_totals(), [{"pool": "pearlhash.xyz", "coin": "PRL", "amount": 7.0, "n": 3}])
+        app = SimpleNamespace(store=s, cfg=SimpleNamespace(economics={"fiat": "eur"}))
+        e = Economics(app)
+        e.prices = {"PRL": 2.0}
+        with mock.patch("mimonade2.economics.time.time", return_value=day + 2 * 86400):
+            d = e.payouts(days=7)
+            self.assertEqual([(x["date"], x["amount"], x["count"], x["fiat"]) for x in d["payouts"]],
+                             [("2024-10-04", 3.0, 2, 6.0), ("2024-10-05", 4.0, 1, 8.0)])
+            self.assertEqual((d["totals"], d["total_fiat"]), ({"PRL": 7.0}, 14.0))
+            # UTC-2: 01:00 UTC is the previous local day; 02:00 UTC and next day 00:01 UTC are the same local day
+            d = e.payouts(days=7, tz_offset_h=-2)
+            self.assertEqual([x["amount"] for x in d["payouts"]], [1.0, 6.0])
+            self.assertEqual(len(e.payouts(days=7, group="none")["payouts"]), 3)
 
 
 class HiveWalletTest(unittest.TestCase):

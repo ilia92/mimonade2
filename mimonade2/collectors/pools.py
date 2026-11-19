@@ -36,7 +36,8 @@ NETWORK_IDS = {
 
 
 class PoolResult(dict):
-    """{'pool','coin','wallet_key','hashrate','balance','paid','daily_income','workers':{...},'ts'}"""
+    """{'pool','coin','wallet_key','hashrate','balance','paid','daily_income','workers':{...},
+    'payments':[(ts_seconds, coins), ...] (payouts the pool reports, newest history only),'ts'}"""
 
 
 def _herominers(host: str, wallet: str, timeout: float) -> PoolResult | None:
@@ -63,7 +64,7 @@ def _herominers(host: str, wallet: str, timeout: float) -> PoolResult | None:
     return PoolResult(pool="herominers", coin=str(cfg.get("symbol", "")).upper(),
                       hashrate=num(st.get("hashrate")), balance=num(st.get("balance"), 0) / units,
                       paid=num(st.get("paid"), 0) / units, daily_income=daily, workers=workers,
-                      ts=time.time())
+                      payments=[(ts, a / units) for ts, a in pays if ts > 0 and a > 0], ts=time.time())
 
 
 def _epoch_end(label: str) -> float | None:
@@ -91,9 +92,14 @@ def _pearlhash(host: str, wallet: str, timeout: float) -> PoolResult | None:
     for w in d.get("connected_workers") or []:
         hr = sum(num(g.get("hashrate"), 0.0) for g in w.get("gpu_info") or [])
         workers[str(w.get("worker_name", ""))] = {"hashrate": hr, "version": w.get("version")}
+    # payouts = negative balance transactions ("Auto Payment"); epoch credits are positive
+    payments = [(num(t.get("timestamp"), 0.0) / 1000, -num(t.get("amount"), 0.0))
+                for t in d.get("balance_transactions") or []
+                if t.get("coin_type", "pearl") == "pearl" and "payment" in str(t.get("reason", "")).lower()
+                and num(t.get("amount"), 0.0) < 0 and num(t.get("timestamp"), 0.0) > 0]
     return PoolResult(pool="pearlhash.xyz", coin="PRL", hashrate=sum(v["hashrate"] for v in workers.values()),
                       balance=num(pend.get("total_pending_prl"), 0.0), paid=None, daily_income=daily,
-                      workers=workers, ts=now)
+                      workers=workers, payments=payments, ts=now)
 
 
 ADAPTERS = {"herominers.com": _herominers, "pearlhash.xyz": _pearlhash}
