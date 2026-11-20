@@ -324,6 +324,38 @@ def economics() -> dict:
                    thresholds=[{"color": STATUS["bad"], "value": None}, {"color": STATUS["good"], "value": 0}]), 12, 8)
     b.add(ts("Revenue per rig / day", [t("sum by (rig) (mimonade2_rig_revenue_per_day)", "{{rig}}")],
              unit="currencyEUR", min_=0), 12, 8)
+    b.row("Payouts")
+    # daily payout = counter now minus counter 1 day earlier, one point per UTC midnight; barAlignment -1
+    # draws each bar over the day that ended at that point. clamp_min hides a reset (state.db lost).
+    paid_day = "clamp_min(sum by (coin) (mimonade2_pool_payouts_coins_total - " \
+               "mimonade2_pool_payouts_coins_total offset 1d), 0)"
+    price_by_coin = "max by (coin) (mimonade2_coin_price)"
+    for title, expr, unit, desc in (
+            ("Payouts per day (coins)", paid_day, "none",
+             "Coins the pools paid out per day (UTC days), from the payouts mimonade2 records "
+             "(pearlhash.xyz 'Auto Payment', HeroMiners payments). Full history incl. days before "
+             "Prometheus saw the counter: GET /api/v1/payouts."),
+            ("Payouts per day (EUR)", f"{paid_day} * on (coin) group_left {price_by_coin}", "currencyEUR",
+             "Daily payouts valued at the coin price at the end of each day.")):
+        p = ts(title, [t(expr, "{{coin}}")], unit=unit, desc=desc, stack=True, min_=0, draw="bars", fill=80,
+               legend_calcs=("sum", "mean"))
+        p["interval"] = "1d"
+        p["timeFrom"] = "30d"
+        p["hideTimeOverride"] = False
+        p["fieldConfig"]["defaults"]["custom"].update({"barAlignment": -1, "lineWidth": 1, "spanNulls": False})
+        p["fieldConfig"]["defaults"]["decimals"] = 2
+        b.add(p, 9, 8)
+    paid_range = "sum by (coin) (mimonade2_pool_payouts_coins_total - mimonade2_pool_payouts_coins_total offset 30d " \
+                 "or mimonade2_pool_payouts_coins_total)"
+    b.add(stat("Paid out, last 30 days", [t(f"{paid_range} * on (coin) group_left {price_by_coin}", "EUR",
+                                            instant=True)],
+               unit="currencyEUR", decimals=2,
+               desc="At current coin prices. Counts from the first payout mimonade2 recorded if that is "
+                    "less than 30 days ago."), 3, 8)
+    b.add(stat("Payouts, last 30 days", [t("sum(mimonade2_pool_payouts_total - mimonade2_pool_payouts_total "
+                                           "offset 30d or mimonade2_pool_payouts_total)", instant=True)],
+               decimals=0, desc="Number of payout transactions."), 3, 8)
+    b.end_row()
     b.row("Coins & pools")
     price = ts("Price $coin", [t('mimonade2_coin_price{coin=~"$coin"}', "{{coin}}")], unit="currencyEUR",
                legend_calcs=("lastNotNull", "min", "max"))

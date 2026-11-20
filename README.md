@@ -27,7 +27,7 @@ restarts and schedules), into one service, and adds escalation-based auto-recove
 | Safety | No restarts during fleet-wide events (network, power or pool outage). Protected rigs. **Maintenance mode** per rig (monitored and alerted, but never restarted, power-cycled or scheduled automatically; optional auto-end after N minutes). Intent tracking (a stopped rig is never "healed"). Rigs not running at first start are treated as *stopped on purpose*. "Plug unreachable" guard on stop. |
 | Control | REST API, Telegram bot (allow-listed chats only), CLI, status page. Schedules with `HH:MM`/`sunrise±N`/`sunset±N`, once or on weekdays. |
 | Economics | Coin, pool and wallet discovered from the miners (wallet from the Hive flight sheet when the miner API has none, e.g. WildRig). Pool earnings (HeroMiners payouts, pearlhash.xyz hourly epochs); for pools without an API, an estimate from network hashrate and block reward (WhatToMine). CoinGecko prices, electricity cost from plug power, profit, uptime and efficiency per rig. |
-| Grafana | Three new dashboards (fleet, rig detail, economics) plus the legacy metric names for existing dashboards. |
+| Grafana | Three new dashboards (fleet, rig detail, economics — incl. payouts-per-day bar charts) plus the legacy metric names for existing dashboards. |
 | Ops | systemd `Type=notify` with watchdog, SIGHUP reload, daily Telegram digest, JSON export of all state. |
 
 ## Status page
@@ -143,6 +143,7 @@ Write calls need the token (`Authorization: Bearer …` or `X-API-Token: …`). 
 | GET/POST/DELETE | `/api/v1/settings` (`{"values":{"autoheal.min_problem_s":180,"autoheal.ladders.degraded_minor":["soft_reboot","power_cycle"]}}`, `null` = back to the config file; DELETE resets all) | runtime settings |
 | GET/POST/DELETE | `/api/v1/schedules[/ID\|all]` (`{"action":"stop","at":"sunset-15","rigs":["all"],"days":"mon,tue","once":false}`) | schedules |
 | GET | `/api/v1/events`, `/api/v1/actions`, `/api/v1/incidents`, `/api/v1/budget`, `/api/v1/economics` | history |
+| GET | `/api/v1/payouts?days=30&group=day\|none&tz_offset=0` | pool payouts recorded by mimonade2 (pools only report recent history, so they are kept in state.db): per day (calendar day at `tz_offset` hours from UTC) or one entry per payout; fiat at the current coin price |
 | POST | `/api/v1/poll`, `/api/v1/config/reload`, `/api/v1/custom/NAME` | maintenance |
 
 Legacy paths with the same response shape (`{ok,code,stdout,stderr,argv}`):

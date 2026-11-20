@@ -30,6 +30,10 @@ CREATE TABLE IF NOT EXISTS schedules (
 CREATE TABLE IF NOT EXISTS samples (
     ts REAL NOT NULL, rig TEXT NOT NULL, hashrate REAL, power REAL, cond TEXT, relay INTEGER);
 CREATE INDEX IF NOT EXISTS samples_rig_ts ON samples(rig, ts);
+CREATE TABLE IF NOT EXISTS payouts (
+    pool TEXT NOT NULL, coin TEXT, wallet TEXT NOT NULL, ts REAL NOT NULL, amount REAL NOT NULL,
+    PRIMARY KEY (pool, wallet, ts, amount));
+CREATE INDEX IF NOT EXISTS payouts_ts ON payouts(ts);
 """
 
 
@@ -180,6 +184,23 @@ class Store:
             return None
         return rows[len(rows) // 2]["power"]
 
+    # ---- pool payouts (kept forever: pools only report recent history) ------
+    def add_payouts(self, pool: str, coin: str, wallet: str, payments) -> int:
+        """Insert (ts, amount) payouts; ones already stored are ignored. Returns how many were new."""
+        n = 0
+        with self._lock:
+            for ts, amount in payments:
+                n += self._db.execute("INSERT OR IGNORE INTO payouts(pool,coin,wallet,ts,amount) VALUES(?,?,?,?,?)",
+                                      (pool, coin, wallet, float(ts), float(amount))).rowcount
+        return n
+
+    def payouts(self, since: float = 0, until: float | None = None) -> list[dict]:
+        return self._all("SELECT pool, coin, ts, amount FROM payouts WHERE ts>=? AND ts<? ORDER BY ts",
+                         (since, until if until is not None else 1e18))
+
+    def payout_totals(self) -> list[dict]:
+        return self._all("SELECT pool, coin, SUM(amount) AS amount, COUNT(*) AS n FROM payouts GROUP BY pool, coin")
+
     # ---- housekeeping -----------------------------------------------------
     def prune(self, retention_days: int):
         cut = time.time() - retention_days * 86400
@@ -192,4 +213,5 @@ class Store:
             "schedules": self.schedules(),
             "events": self.events(limit=1000),
             "actions": self.actions(limit=1000),
+            "payouts": self.payouts(),
         }

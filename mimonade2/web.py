@@ -144,6 +144,19 @@ def _api_eco(app, req):
     return Resp(200, app.economics.snapshot())
 
 
+@route("GET", "/api/v1/payouts")
+def _api_payouts(app, req):
+    try:
+        days = min(max(float(req.q("days", 30)), 0), 3660)
+        tz = float(req.q("tz_offset", 0))
+    except ValueError:
+        return err(400, "days and tz_offset must be numbers")
+    group = req.q("group", "day")
+    if group not in ("day", "none"):
+        return err(400, "group must be 'day' or 'none'")
+    return Resp(200, app.economics.payouts(days, group, tz))
+
+
 @route("GET", "/api/v1/schedules")
 def _api_sched_list(app, req):
     return Resp(200, app.scheduler.list())

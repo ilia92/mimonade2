@@ -35,6 +35,8 @@ class Economics:
             res = fetch_pool(pool, wallet)
             if res:
                 pools[(pool, wallet)] = res
+                if res.get("payments"):
+                    self.app.store.add_payouts(res["pool"], res.get("coin") or "", wallet, res["payments"])
         coins = {st.coin for st in states.values() if st.coin}
         prices = fetch_prices(coins, self.cfg.get("fiat", "eur"), self.cfg.get("price_ids") or {}) or self.prices
         # network-based estimate for coins whose pool has no API (or no payout history yet)
@@ -79,6 +81,42 @@ class Economics:
         with self.lock:
             self.pools, self.prices, self.rigs, self.ts = pools, prices, rigs, now
             self.network = network or self.network
+
+    def payouts(self, days: float = 30, group: str = "day", tz_offset_h: float = 0.0) -> dict:
+        """Stored pool payouts of the last `days` days. group='day' sums them per calendar day
+        (UTC shifted by tz_offset_h), group='none' lists each payout. Fiat uses the current coin price."""
+        now = time.time()
+        rows = self.app.store.payouts(now - days * 86400)
+        with self.lock:
+            prices = dict(self.prices)
+        fiat = self.cfg.get("fiat", "eur")
+
+        def value(coin, amount):
+            p = prices.get(coin)
+            return amount * p if p is not None else None
+
+        if group == "none":
+            items = [{"ts": r["ts"], "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(r["ts"])),
+                      "pool": r["pool"], "coin": r["coin"], "amount": r["amount"],
+                      "fiat": value(r["coin"], r["amount"])} for r in rows]
+        else:
+            off = tz_offset_h * 3600
+            days_: dict[tuple, dict] = {}
+            for r in rows:
+                day0 = (r["ts"] + off) // 86400 * 86400 - off          # local midnight, as a unix ts
+                k = (day0, r["pool"], r["coin"])
+                d = days_.setdefault(k, {"ts": day0, "date": time.strftime("%Y-%m-%d", time.gmtime(day0 + off)),
+                                         "pool": r["pool"], "coin": r["coin"], "amount": 0.0, "count": 0})
+                d["amount"] += r["amount"]
+                d["count"] += 1
+            items = sorted(days_.values(), key=lambda d: (d["ts"], d["pool"], d["coin"]))
+            for d in items:
+                d["fiat"] = value(d["coin"], d["amount"])
+        totals: dict[str, float] = {}
+        for r in rows:
+            totals[r["coin"]] = totals.get(r["coin"], 0.0) + r["amount"]
+        return {"fiat": fiat, "days": days, "group": group, "tz_offset_h": tz_offset_h, "prices": prices,
+                "totals": totals, "total_fiat": sum(value(c, a) or 0 for c, a in totals.items()), "payouts": items}
 
     def snapshot(self) -> dict:
         with self.lock:
