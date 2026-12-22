@@ -132,6 +132,15 @@ class WebTest(unittest.TestCase):
         self.assertEqual(self.req("DELETE", "/api/v1/rigs/r1/maintenance")[0], 200)
         self.assertIsNone(self.req("GET", "/api/v1/rigs/r1", token=None)[1]["maintenance"])
 
+    def test_budget_reset_api(self):
+        self.assertEqual(self.req("POST", "/api/v1/rigs/r1/budget/reset", token=None)[0], 401)
+        code, d = self.req("POST", "/api/v1/rigs/r1/budget/reset")
+        self.assertEqual(code, 200)
+        self.assertEqual(set(d["budget"]["r1"]), {"miner_restart", "soft_reboot", "power_cycle"})
+        self.assertEqual(self.req("POST", "/api/v1/rigs/nope/budget/reset")[0], 404)
+        st = self.req("GET", "/api/v1/rigs/r1", token=None)[1]
+        self.assertIn("budget_limit", st)
+
     def test_passthrough_removed(self):
         self.assertEqual(self.req("GET", "/passthrough?arg=pinger")[0], 410)
 
@@ -168,6 +177,8 @@ class TelegramLogicTest(unittest.TestCase):
             self.assertIn("🛠", bot.on_command("/pinger", [])[0])
             self.assertIn("maintenance off", bot.on_command("/unmaint", ["r1"])[0])
             self.assertIn("none of those", bot.on_command("/unmaint", ["r1"])[0])
+            self.assertIn("refilled", bot.on_command("/refill", ["r1"])[0])
+            self.assertIn("unknown rig", bot.on_command("/refill", ["nope"])[0])
             time.sleep(0.1)
         finally:
             srb.close()

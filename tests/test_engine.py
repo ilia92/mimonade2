@@ -111,6 +111,14 @@ class EngineTest(unittest.TestCase):
         time.sleep(0.3)
         self.assertEqual(len(plug.switches), 2, "second power cycle must be refused by the budget")
         self.assertEqual(app.actions.budget_left("r1", "power_cycle"), 0)
+        # manual refill: earlier automatic actions stop counting, history is kept
+        self.assertEqual(app.actions.reset_budget("r1", by="test")["power_cycle"], 1)
+        self.assertTrue(any(a["action"] == "power_cycle" for a in app.store.actions(rig="r1")))
+        inc["steps"].clear()
+        inc["last_action"] = ""
+        app.poll_now()
+        self.assertTrue(wait_for(lambda: len(plug.switches) == 4), "refilled budget allows another cycle")
+        self.assertEqual(app.actions.budget_left("r1", "power_cycle"), 0)
 
     def test_small_degradation_only_notifies(self):
         srb, plug = self.dev(hashrate=700e6)   # -10%: degraded (>5%) but below the 30% action threshold
@@ -299,6 +307,35 @@ class EngineTest(unittest.TestCase):
         time.sleep(0.2)
         self.assertEqual(plug.switches, [])
         self.assertTrue(any(e["kind"] == "escalation" for e in app.store.events()))
+
+    def test_autoheal_actions_allow_list(self):
+        srb, plug = self.dev()
+        app = make_app([rig("r1", srb, plug, autoheal_actions=["soft_reboot"],
+                            ssh={"enabled": True, "user": "admin",
+                                 "commands": {"soft_reboot": "sudo -n systemctl reboot"}})])
+        r1 = app.cfg.rig("r1")
+        self.assertEqual(r1.ssh_commands, {"soft_reboot": "sudo -n systemctl reboot"})
+        ok, why = app.actions.can(r1, "power_cycle", "autoheal")
+        self.assertFalse(ok)
+        self.assertIn("not allowed", why)
+        self.assertFalse(app.actions.can(r1, "miner_restart", "ai")[0])
+        self.assertTrue(app.actions.can(r1, "soft_reboot", "autoheal")[0])
+        self.assertTrue(app.actions.can(r1, "power_cycle", "api")[0])   # manual commands are not limited
+        sent = []
+        app.actions._soft = lambda rg, action: (sent.append((rg.name, action)), (True, "ok"))[1]
+        app.poll_now()
+        srb.hashrate = 0                     # miner_down: ladder skips miner_restart/power_cycle
+        app.poll_now()
+        app.poll_now()
+        self.assertTrue(wait_for(lambda: sent == [("r1", "soft_reboot")]), sent)
+        self.assertEqual(plug.switches, [])
+
+    def test_autoheal_actions_validation(self):
+        cfg = config.Config({"rigs": [{"name": "r1", "ip": "1.2.3.4", "autoheal_actions": ["reboot"],
+                                       "ssh": {"commands": {"nope": "x"}}}]})
+        errs = " ".join(cfg.validate())
+        self.assertIn("autoheal_actions", errs)
+        self.assertIn("ssh.commands", errs)
 
     def test_manual_stop_guard_when_plug_unreachable(self):
         srb, plug = self.dev()

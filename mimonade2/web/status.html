@@ -148,6 +148,8 @@ h2 .count { background: var(--chip); color: var(--muted); border-radius: 99px; p
 .chip.info { color: var(--info); background: var(--info-bg); }
 .chip.maint { color: var(--warn); background: var(--warn-bg, var(--chip)); font-weight: 600; }
 button.maint { color: var(--warn); border-color: var(--warn); }
+button.link { padding: 0 4px; border: none; background: none; color: var(--info); font-size: 11px; }
+button.link:hover { text-decoration: underline; }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--card2);
   align-items: center; border-radius: 0 0 12px 12px; }
 .actions .sp { flex: 1; }
@@ -393,6 +395,15 @@ async function maint(rig, on) {
   } catch (e) { toast("⛔ " + e.message); }
   load();
 }
+async function refill(rig) {
+  if (!confirm("Refill the auto-restart budget for " + rig + "?\nAutomatic actions so far today stop counting; the history is kept.")) return;
+  try {
+    const r = await api("POST", "/api/v1/rigs/" + encodeURIComponent(rig) + "/budget/reset");
+    const b = r.budget[rig] || {};
+    toast("🔋 " + rig + ": budget refilled – miner " + b.miner_restart + " · soft " + b.soft_reboot + " · hard " + b.power_cycle);
+  } catch (e) { toast("⛔ " + e.message); }
+  load();
+}
 async function rmSched(id) { if (!confirm("Remove schedule #" + id + "?")) return; try { await api("DELETE", "/api/v1/schedules/" + id); } catch (e) { toast("⛔ " + e.message); } load(); }
 async function park(rig) { if (!confirm("Park " + rig + "? It will be hidden from monitoring and alerts until restored.")) return; try { await api("POST", "/api/v1/rigs/" + encodeURIComponent(rig) + "/hide"); toast(rig + " parked"); } catch (e) { toast("⛔ " + e.message); } load(); }
 async function unpark(rig) { try { await api("POST", "/api/v1/rigs/" + encodeURIComponent(rig) + "/unhide"); toast(rig + " restored"); } catch (e) { toast("⛔ " + e.message); } load(); }
@@ -414,7 +425,9 @@ const budgetMax = {};
 
 function rigCard(r) {
   const plug = r.plug || {}, m = r.miner || {}, eco = r.economics || {}, b = r.budget || {};
-  for (const k of ["miner_restart", "soft_reboot", "power_cycle"]) budgetMax[k] = Math.max(budgetMax[k] || 0, b[k] ?? 0);
+  const bl = r.budget_limit || {};
+  for (const k of ["miner_restart", "soft_reboot", "power_cycle"]) budgetMax[k] = Math.max(budgetMax[k] || 0, bl[k] ?? 0, b[k] ?? 0);
+  const budgetUsed = ["miner_restart", "soft_reboot", "power_cycle"].some((k) => bl[k] != null && (b[k] ?? 0) < bl[k]);
   const pct = r.target && r.hashrate != null ? 100 * r.hashrate / r.target : null;
   const gpus = m.gpus || [];
   const temps = gpus.map((g) => g.temp).filter((t) => t != null);
@@ -456,7 +469,8 @@ function rigCard(r) {
         "<b>GPUs</b><span>" + (gpus.length || "–") + (temps.length ? " · max " + Math.max(...temps) + " °C" : "") + "</span>" +
         (eco.profit_fiat != null ? "<b>Profit/day</b><span class=\"" + (eco.profit_fiat < 0 ? "neg" : "pos") + "\">" + money(eco.profit_fiat) + (eco.revenue_source === "network" ? EST : "") + "</span>" : "") +
         "<b>Budget</b><span>miner" + pips(b.miner_restart, budgetMax.miner_restart) + " &nbsp;soft" + pips(b.soft_reboot, budgetMax.soft_reboot) +
-          " &nbsp;hard" + pips(b.power_cycle, budgetMax.power_cycle) + "</span>" +
+          " &nbsp;hard" + pips(b.power_cycle, budgetMax.power_cycle) +
+          (budgetUsed ? ' <button class="link" data-rig="' + esc(n) + '" data-refill="1" title="Refill today\'s auto-restart budget for this rig">🔋 refill</button>' : "") + "</span>" +
         (la ? "<b>Last action</b><span>" + esc(la.action) + " (" + esc(la.source) + ") " + ago(la.ts) + " ago</span>" : "") +
       "</div>" +
       (gpuCells ? '<div class="gpus">' + gpuCells + "</div>" : "") +
@@ -471,6 +485,7 @@ function rigCard(r) {
         (r.desired_on ? btn(n, "start", "▶ Start") : btn(n, "miner_restart", "↻ Restart miner")) +
         btn(n, "soft_reboot", "⟳ Reboot", "danger") + btn(n, "power_cycle", "⚡ Hard restart", "danger") +
         (mt ? "" : '<button data-rig="' + esc(n) + '" data-maint="true">🛠 Maintenance…</button>') +
+        '<button data-rig="' + esc(n) + '" data-refill="1">🔋 Refill budget</button>' +
         btn(n, "stop", "■ Stop", "danger") + "<hr>" +
         '<button data-rig="' + esc(n) + '" data-park="1">💤 Park</button>' +
       "</div></details>" +
@@ -621,6 +636,7 @@ document.addEventListener("click", (e) => {
   if (ds.act) { t.closest("details")?.removeAttribute("open"); act(ds.rig, ds.act); }
   else if (ds.mute) mute(ds.rig, ds.mute === "true");
   else if (ds.maint) { t.closest("details")?.removeAttribute("open"); maint(ds.rig, ds.maint === "true"); }
+  else if (ds.refill) { t.closest("details")?.removeAttribute("open"); refill(ds.rig); }
   else if (ds.park) { t.closest("details")?.removeAttribute("open"); park(ds.rig); }
   else if (ds.unpark) unpark(ds.unpark);
   else if (ds.rmsched) rmSched(ds.rmsched);

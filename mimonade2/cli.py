@@ -93,6 +93,8 @@ def main(argv=None):
         sp = sub.add_parser(v, help=f"{v} (park/restore) rigs - names or 'all'")
         sp.add_argument("rigs", nargs="+")
     sub.add_parser("budget")
+    rf = sub.add_parser("refill", help="refill the daily auto-restart budget of rigs - names or 'all'")
+    rf.add_argument("rigs", nargs="+")
     sub.add_parser("metrics")
     args = p.parse_args(argv)
 
@@ -207,6 +209,10 @@ def main(argv=None):
             return 0
         if args.cmd == "budget":
             print(json.dumps(call("GET", "/api/v1/budget"), indent=2))
+            return 0
+        if args.cmd == "refill":
+            for r in args.rigs:
+                print(r, call("POST", f"/api/v1/rigs/{urllib.parse.quote(r)}/budget/reset"))
             return 0
     except HttpError as e:
         print(f"error: {e}", file=sys.stderr)

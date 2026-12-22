@@ -115,6 +115,8 @@ rigs:
     tasmota: {ip: 10.0.0.41}           # optional user/password if the plug has a WebPassword
     ssh: {enabled: false, user: user}
     autoheal: true
+    # autoheal_actions: [soft_reboot]  # optional allow-list for automatic actions (auto-heal + AI); ladder
+                                       #   steps not listed are skipped. Manual commands are not limited.
     protected: false                   # true: never touched automatically (e.g. a rig hosting other services)
     hidden: false                      # true: parked - hidden from status/metrics/alerts until recovered
                                        #   (toggle live with /hide /unhide, the status page, or `mimonade2 hide`)
@@ -124,3 +126,15 @@ rigs:
     target_hash: 350M
     phase: "2"
     tasmota: {ip: 10.0.0.42}
+
+  - name: ubuntu-box                   # non-HiveOS rig: soft reboot only, over SSH with its own command
+    ip: 10.0.0.13
+    miner: wildrig
+    miner_port: 60060
+    tasmota: {ip: 10.0.0.43}
+    ssh:
+      enabled: true
+      user: admin
+      commands:                        # per-rig overrides of ssh.commands
+        soft_reboot: sudo -n /usr/bin/systemctl reboot
+    autoheal_actions: [soft_reboot]

@@ -101,7 +101,7 @@ class AI:
             if not rig.ssh:
                 return "SSH is not enabled for this rig; no log available."
             from .collectors import ssh
-            ok, out = ssh.run(rig.ssh_user, rig.ip, rig.ssh_port, app.cfg.ssh["commands"]["logs"],
+            ok, out = ssh.run(rig.ssh_user, rig.ip, rig.ssh_port, rig.ssh_commands.get("logs") or app.cfg.ssh["commands"]["logs"],
                               app.cfg.ssh["options"], timeout=30)
             return out[-6000:] if ok else f"failed: {out[-500:]}"
         if name == "recheck":

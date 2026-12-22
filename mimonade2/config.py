@@ -141,6 +141,8 @@ class Rig:
     ssh_user: str = "user"
     ssh_port: int = 22
     autoheal: bool = True
+    autoheal_actions: list | None = None   # allow-list for automatic actions (auto-heal + AI); None = all
+    ssh_commands: dict = field(default_factory=dict)   # per-rig overrides of ssh.commands
     protected: bool = False
     hidden: bool = False          # parked: out of monitoring/alerts/view until recovered (toggle at runtime)
     legacy_currency: str = ""
@@ -211,6 +213,9 @@ def _rig_from_dict(d: dict) -> Rig:
         ssh_user=str(ssh.get("user") or "user"),
         ssh_port=int(ssh.get("port") or 22),
         autoheal=bool(d.get("autoheal", True)),
+        autoheal_actions=(None if d.get("autoheal_actions") is None
+                          else [str(a) for a in (d.get("autoheal_actions") or [])]),
+        ssh_commands={str(k): str(v) for k, v in (ssh.get("commands") or {}).items()},
         protected=bool(d.get("protected", False)),
         hidden=bool(d.get("hidden", False)),
         legacy_currency=str(d.get("legacy_currency") or ""),
@@ -261,6 +266,12 @@ class Config:
                 errs.append("'all' is reserved and cannot be a rig name")
             if not r.ip and r.miner not in ("hive", "none"):
                 errs.append(f"rig {r.name}: ip is required unless miner is 'hive' or 'none'")
+            for a in r.autoheal_actions or []:
+                if a not in ACTIONS:
+                    errs.append(f"rig {r.name}: autoheal_actions: unknown action {a!r}")
+            for a in r.ssh_commands:
+                if a not in self.ssh["commands"]:
+                    errs.append(f"rig {r.name}: ssh.commands: unknown command {a!r}")
         if self.autoheal["mode"] not in MODES:
             errs.append(f"autoheal.mode must be one of {MODES}")
         for cond, ladder in self.autoheal["ladders"].items():

@@ -21,7 +21,7 @@ restarts and schedules), into one service, and adds escalation-based auto-recove
 |---|---|
 | Monitoring | Miner APIs: SRBMiner, WildRig-Multi, lolMiner, TeamRedMiner, Rigel, BzMiner (auto-detected). Per-GPU hashrate, temperature, fan and power; shares; pool. Plug power, voltage, current and energy. Ping. Optional HiveOS fallback. |
 | Health | Conditions: `ok`, `degraded`, `miner_down`, `hung`, `no_power`, `relay_off`, `off_intended`, `booting`, `unknown`. Debounced, with power-aware diagnosis. |
-| Auto-heal (L1) | A per-condition ladder, least invasive first: miner restart, then **hard power cycle**, then soft reboot as fallback. Each step has a per-rig daily budget (default 3 miner restarts / **1 soft / 3 hard**), recovery windows, cooldowns and `off`/`dry_run`/`on` modes. |
+| Auto-heal (L1) | A per-condition ladder, least invasive first: miner restart, then **hard power cycle**, then soft reboot as fallback. Each step has a per-rig daily budget (default 3 miner restarts / **1 soft / 3 hard**), recovery windows, cooldowns and `off`/`dry_run`/`on` modes. The budget resets at local midnight, or on demand per rig (🔋 Refill on the status page, `/refill` in Telegram). |
 | AI (L2) | Optional LLM agent (Anthropic API or any OpenAI-compatible endpoint). It investigates with tools and can act, using the **same guards and budget** as L1. |
 | You (L3) | Telegram escalation with buttons: power cycle, soft reboot, mute, ack, maintenance. Repeated until acknowledged (configurable). |
 | Safety | No restarts during fleet-wide events (network, power or pool outage). Protected rigs. **Maintenance mode** per rig (monitored and alerted, but never restarted, power-cycled or scheduled automatically; optional auto-end after N minutes). Intent tracking (a stopped rig is never "healed"). Rigs not running at first start are treated as *stopped on purpose*. "Plug unreachable" guard on stop. |
@@ -74,6 +74,11 @@ That wait applies before the first step only; then `wait_after` paces the steps.
 Typical timeline: soft reboot ~5 min after the dip, power cycle ~10 min after the reboot, alert ~15 min later.
 Tune with `min_problem_s`, `degraded_minor_after_s`, `wait_after` and `boot_grace_s`. If nothing helps you get one L3 alert (no AI round).
 Unreachable hosts and `degraded_minor: []` only notify.
+
+Per rig, `autoheal_actions: [soft_reboot]` limits what auto-heal and the AI may do on that rig: ladder steps
+that are not listed are skipped. For example, a `hung` rig whose ladder has only `power_cycle` goes straight to
+the Telegram alert. Manual commands are not limited. Rigs that do not run HiveOS can override the SSH commands
+per rig (`ssh.commands.soft_reboot: sudo -n /usr/bin/systemctl reboot`). See `config.example.yaml`.
 
 ## What happens when HiveOS is down?
 
@@ -138,6 +143,7 @@ Write calls need the token (`Authorization: Bearer …` or `X-API-Token: …`). 
 | POST | `/api/v1/rigs/{NAME\|all}/actions/{start\|stop\|power_cycle\|soft_reboot\|miner_restart\|power_on\|power_off\|shutdown\|reset_energy}` | actions |
 | POST/DELETE | `/api/v1/rigs/NAME/mute` (`{"minutes":240}`) | mute alerts + auto-heal |
 | POST/DELETE | `/api/v1/rigs/{NAME\|all}/maintenance` (`{"minutes":120,"reason":"GPU swap"}`, minutes optional) | maintenance mode: monitor only, no automatic actions |
+| POST | `/api/v1/rigs/{NAME\|all}/budget/reset` | refill today's auto-heal budget (earlier actions stop counting; history is kept) |
 | POST | `/api/v1/rigs/NAME/ack` | acknowledge an escalation |
 | GET/POST | `/api/v1/autoheal` (`{"mode":"on"}`) | mode |
 | GET/POST/DELETE | `/api/v1/settings` (`{"values":{"autoheal.min_problem_s":180,"autoheal.ladders.degraded_minor":["soft_reboot","power_cycle"]}}`, `null` = back to the config file; DELETE resets all) | runtime settings |
@@ -154,13 +160,13 @@ Legacy paths with the same response shape (`{ok,code,stdout,stderr,argv}`):
 ## Telegram
 
 `/status /pinger /full /cache /recheck /rigstart /rigstop /rigres /softres /minerres /setzero /schedule
-/mute /unmute /maint /unmaint /ack /autoheal /budget /power /profit /events /custom /help`. Commands from chats not in
+/mute /unmute /maint /unmaint /ack /autoheal /budget /refill /power /profit /events /custom /help`. Commands from chats not in
 `telegram.chat_ids` are ignored. Actions on several rigs ask for confirmation.
 
 ## CLI
 
 ```bash
-python3 -m mimonade2 status | pinger [rigs] | full [rigs] | recheck | cache | budget | events
+python3 -m mimonade2 status | pinger [rigs] | full [rigs] | recheck | cache | budget | refill rigs | events
 python3 -m mimonade2 rigstart|rigstop|rigres|softres|minerres|setzero RIG… (or all)
 python3 -m mimonade2 autoheal [off|dry_run|on]
 python3 -m mimonade2 maint RIG… [--minutes 120] [--reason "GPU swap"]  ·  unmaint RIG…
@@ -176,7 +182,11 @@ New metrics use the `mimonade2_` prefix: per rig `rig_hashrate_hs`, `rig_target_
 `actions_total`, `coin_price`, `pool_*` and `hive_up`. With `legacy_metrics: true`, the old
 `<rig>{rigs="hash"}`, `sonoff_<rig>{sonoffs=…}` and `issue_<rig>{issues="is_issue"}` series are exported too.
 
-Dashboards live in `grafana/`. Import them and pick your Prometheus datasource. To change them, edit
+Dashboards live in `grafana/`. Import them and pick your Prometheus datasource. The payout charts on the
+economics dashboard read `GET /api/v1/payouts` through the Infinity datasource
+(`yesoreyeram-infinity-datasource`): pick it, and set `mimonade2 URL` to the address Grafana's server
+reaches mimonade2 on (e.g. `http://<docker-bridge-ip>:9091` from a Docker container) and the day offset to UTC
+(e.g. `2` for EET). To change them, edit
 `tools/gen_dashboards.py` and regenerate.
 
 ## Notes on hard restarts
