@@ -44,6 +44,36 @@
         "sort": 1,
         "hide": 0,
         "current": {}
+      },
+      {
+        "name": "infinity",
+        "type": "datasource",
+        "query": "yesoreyeram-infinity-datasource",
+        "label": "Infinity (payouts)",
+        "current": {},
+        "hide": 0
+      },
+      {
+        "name": "mimonade2_url",
+        "type": "textbox",
+        "label": "mimonade2 URL (as Grafana's server sees it)",
+        "query": "http://localhost:9091",
+        "current": {
+          "text": "http://localhost:9091",
+          "value": "http://localhost:9091"
+        },
+        "hide": 0
+      },
+      {
+        "name": "payout_tz",
+        "type": "textbox",
+        "label": "Payout day offset to UTC (h)",
+        "query": "0",
+        "current": {
+          "text": "0",
+          "value": "0"
+        },
+        "hide": 0
       }
     ]
   },
@@ -476,14 +506,55 @@
     {
       "type": "timeseries",
       "title": "Payouts per day (coins)",
-      "description": "Coins the pools paid out per day (UTC days), from the payouts mimonade2 records (pearlhash.xyz 'Auto Payment', HeroMiners payments). Full history incl. days before Prometheus saw the counter: GET /api/v1/payouts.",
+      "description": "Coins the pools paid out per day, from the payouts mimonade2 records (pearlhash.xyz 'Auto Payment', HeroMiners payments) via GET /api/v1/payouts. Days start at UTC + $payout_tz h.",
       "targets": [
         {
-          "expr": "clamp_min(sum by (coin) (mimonade2_pool_payouts_coins_total - mimonade2_pool_payouts_coins_total offset 1d), 0)",
-          "legendFormat": "{{coin}}",
-          "refId": "A",
-          "range": true,
-          "instant": false
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "${infinity}"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "backend",
+          "format": "table",
+          "url": "${mimonade2_url}/api/v1/payouts",
+          "url_options": {
+            "method": "GET",
+            "data": "",
+            "params": [
+              {
+                "key": "days",
+                "value": "30"
+              },
+              {
+                "key": "group",
+                "value": "day"
+              },
+              {
+                "key": "tz_offset",
+                "value": "${payout_tz}"
+              }
+            ]
+          },
+          "root_selector": "payouts",
+          "columns": [
+            {
+              "selector": "ts",
+              "text": "Time",
+              "type": "timestamp_epoch_s"
+            },
+            {
+              "selector": "coin",
+              "text": "coin",
+              "type": "string"
+            },
+            {
+              "selector": "amount",
+              "text": "value",
+              "type": "number"
+            }
+          ],
+          "refId": "A"
         }
       ],
       "options": {
@@ -535,38 +606,87 @@
               "mode": "normal",
               "group": "A"
             },
-            "barAlignment": -1
+            "barAlignment": 1
           },
+          "displayName": "${__field.labels.coin}",
           "decimals": 2
         },
         "overrides": []
       },
-      "interval": "1d",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "${infinity}"
+      },
       "timeFrom": "30d",
       "hideTimeOverride": false,
+      "transformations": [
+        {
+          "id": "prepareTimeSeries",
+          "options": {
+            "format": "multi"
+          }
+        }
+      ],
       "id": 10,
       "gridPos": {
         "h": 8,
         "w": 9,
         "x": 0,
         "y": 14
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
       }
     },
     {
       "type": "timeseries",
       "title": "Payouts per day (EUR)",
-      "description": "Daily payouts valued at the coin price at the end of each day.",
+      "description": "Daily payouts valued at the current coin price.",
       "targets": [
         {
-          "expr": "clamp_min(sum by (coin) (mimonade2_pool_payouts_coins_total - mimonade2_pool_payouts_coins_total offset 1d), 0) * on (coin) group_left max by (coin) (mimonade2_coin_price)",
-          "legendFormat": "{{coin}}",
-          "refId": "A",
-          "range": true,
-          "instant": false
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "${infinity}"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "backend",
+          "format": "table",
+          "url": "${mimonade2_url}/api/v1/payouts",
+          "url_options": {
+            "method": "GET",
+            "data": "",
+            "params": [
+              {
+                "key": "days",
+                "value": "30"
+              },
+              {
+                "key": "group",
+                "value": "day"
+              },
+              {
+                "key": "tz_offset",
+                "value": "${payout_tz}"
+              }
+            ]
+          },
+          "root_selector": "payouts",
+          "columns": [
+            {
+              "selector": "ts",
+              "text": "Time",
+              "type": "timestamp_epoch_s"
+            },
+            {
+              "selector": "coin",
+              "text": "coin",
+              "type": "string"
+            },
+            {
+              "selector": "fiat",
+              "text": "value",
+              "type": "number"
+            }
+          ],
+          "refId": "A"
         }
       ],
       "options": {
@@ -618,38 +738,77 @@
               "mode": "normal",
               "group": "A"
             },
-            "barAlignment": -1
+            "barAlignment": 1
           },
+          "displayName": "${__field.labels.coin}",
           "decimals": 2
         },
         "overrides": []
       },
-      "interval": "1d",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "${infinity}"
+      },
       "timeFrom": "30d",
       "hideTimeOverride": false,
+      "transformations": [
+        {
+          "id": "prepareTimeSeries",
+          "options": {
+            "format": "multi"
+          }
+        }
+      ],
       "id": 11,
       "gridPos": {
         "h": 8,
         "w": 9,
         "x": 9,
         "y": 14
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
       }
     },
     {
       "type": "stat",
       "title": "Paid out, last 30 days",
-      "description": "At current coin prices. Counts from the first payout mimonade2 recorded if that is less than 30 days ago.",
+      "description": "All payouts of the last 30 days at current coin prices.",
       "targets": [
         {
-          "expr": "sum by (coin) (mimonade2_pool_payouts_coins_total - mimonade2_pool_payouts_coins_total offset 30d or mimonade2_pool_payouts_coins_total) * on (coin) group_left max by (coin) (mimonade2_coin_price)",
-          "legendFormat": "EUR",
-          "refId": "A",
-          "range": false,
-          "instant": true
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "${infinity}"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "backend",
+          "format": "table",
+          "url": "${mimonade2_url}/api/v1/payouts",
+          "url_options": {
+            "method": "GET",
+            "data": "",
+            "params": [
+              {
+                "key": "days",
+                "value": "30"
+              },
+              {
+                "key": "group",
+                "value": "none"
+              },
+              {
+                "key": "tz_offset",
+                "value": "${payout_tz}"
+              }
+            ]
+          },
+          "root_selector": "",
+          "columns": [
+            {
+              "selector": "total_fiat",
+              "text": "EUR",
+              "type": "number"
+            }
+          ],
+          "refId": "A"
         }
       ],
       "options": {
@@ -686,16 +845,16 @@
         },
         "overrides": []
       },
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "${infinity}"
+      },
       "id": 12,
       "gridPos": {
         "h": 8,
         "w": 3,
         "x": 18,
         "y": 14
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
       }
     },
     {

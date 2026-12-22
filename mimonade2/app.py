@@ -185,10 +185,12 @@ class App:
             d = st.to_dict() if st else {"name": r.name, "condition": "unknown"}
             d.update({
                 "phase": r.phase, "protected": r.protected or not r.autoheal,
+                "autoheal_actions": r.autoheal_actions,
                 "desired_on": self.actions.desired_on(r.name), "muted": self.engine.muted(r.name),
                 "maintenance": self.actions.maintenance(r.name),
                 "busy": self.actions.busy(r.name), "incident": incidents.get(r.name),
                 "budget": {a: self.actions.budget_left(r.name, a) for a in ("miner_restart", "soft_reboot", "power_cycle")},
+                "budget_limit": {a: self.actions.budget_limit(a) for a in ("miner_restart", "soft_reboot", "power_cycle")},
                 "economics": eco["rigs"].get(r.name), "last_action": self.store.last_action(r.name),
                 "has_plug": r.has_plug,
             })

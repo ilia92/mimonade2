@@ -89,6 +89,21 @@ def t(expr, legend="", instant=False, fmt=None):
     return d
 
 
+INFINITY = {"type": "yesoreyeram-infinity-datasource", "uid": "${infinity}"}
+
+
+def payouts_query(root, columns, group="day"):
+    """Infinity query against mimonade2's GET /api/v1/payouts (last 30 days).
+    columns: [(json selector, field name, infinity type)]"""
+    return {"datasource": INFINITY, "type": "json", "source": "url", "parser": "backend", "format": "table",
+            "url": "${mimonade2_url}/api/v1/payouts",
+            "url_options": {"method": "GET", "data": "", "params": [
+                {"key": "days", "value": "30"}, {"key": "group", "value": group},
+                {"key": "tz_offset", "value": "${payout_tz}"}]},
+            "root_selector": root,
+            "columns": [{"selector": s, "text": n, "type": ty} for s, n, ty in columns]}
+
+
 def targets(*ts):
     out = []
     for i, x in enumerate(ts):
@@ -308,6 +323,15 @@ def economics() -> dict:
               "hashrate share; for pools without an API, economics.manual_revenue or an estimate from network "
               "hashrate x block reward (WhatToMine). Amounts in EUR (economics.fiat).")
     b.var_query("coin", "label_values(mimonade2_coin_price, coin)", "Coin", multi=True, include_all=True)
+    b.variables += [
+        {"name": "infinity", "type": "datasource", "query": "yesoreyeram-infinity-datasource",
+         "label": "Infinity (payouts)", "current": {}, "hide": 0},
+        {"name": "mimonade2_url", "type": "textbox", "label": "mimonade2 URL (as Grafana's server sees it)",
+         "query": "http://localhost:9091", "current": {"text": "http://localhost:9091",
+                                                       "value": "http://localhost:9091"}, "hide": 0},
+        {"name": "payout_tz", "type": "textbox", "label": "Payout day offset to UTC (h)",
+         "query": "0", "current": {"text": "0", "value": "0"}, "hide": 0},
+    ]
     b.row("Today")
     b.add(stat("Revenue / day", [t("sum(mimonade2_rig_revenue_per_day)", instant=True)], unit="currencyEUR",
                decimals=2), 6, 4)
@@ -325,33 +349,33 @@ def economics() -> dict:
     b.add(ts("Revenue per rig / day", [t("sum by (rig) (mimonade2_rig_revenue_per_day)", "{{rig}}")],
              unit="currencyEUR", min_=0), 12, 8)
     b.row("Payouts")
-    # daily payout = counter now minus counter 1 day earlier, one point per UTC midnight; barAlignment -1
-    # draws each bar over the day that ended at that point. clamp_min hides a reset (state.db lost).
-    paid_day = "clamp_min(sum by (coin) (mimonade2_pool_payouts_coins_total - " \
-               "mimonade2_pool_payouts_coins_total offset 1d), 0)"
-    price_by_coin = "max by (coin) (mimonade2_coin_price)"
-    for title, expr, unit, desc in (
-            ("Payouts per day (coins)", paid_day, "none",
-             "Coins the pools paid out per day (UTC days), from the payouts mimonade2 records "
-             "(pearlhash.xyz 'Auto Payment', HeroMiners payments). Full history incl. days before "
-             "Prometheus saw the counter: GET /api/v1/payouts."),
-            ("Payouts per day (EUR)", f"{paid_day} * on (coin) group_left {price_by_coin}", "currencyEUR",
-             "Daily payouts valued at the coin price at the end of each day.")):
-        p = ts(title, [t(expr, "{{coin}}")], unit=unit, desc=desc, stack=True, min_=0, draw="bars", fill=80,
-               legend_calcs=("sum", "mean"))
-        p["interval"] = "1d"
+    # Daily payouts come from GET /api/v1/payouts (Infinity datasource), not Prometheus: a counter
+    # difference per day only works for days Prometheus saw from start to end, so it can never show the
+    # history the pools reported before mimonade2 was deployed, nor today so far.
+    for title, field, unit, desc in (
+            ("Payouts per day (coins)", "amount", "none",
+             "Coins the pools paid out per day, from the payouts mimonade2 records (pearlhash.xyz "
+             "'Auto Payment', HeroMiners payments) via GET /api/v1/payouts. Days start at UTC + $payout_tz h."),
+            ("Payouts per day (EUR)", "fiat", "currencyEUR",
+             "Daily payouts valued at the current coin price.")):
+        p = ts(title, [payouts_query("payouts", [("ts", "Time", "timestamp_epoch_s"), ("coin", "coin", "string"),
+                                                  (field, "value", "number")], group="day")],
+               unit=unit, desc=desc, stack=True, min_=0, draw="bars", fill=80, legend_calcs=("sum", "mean"))
+        p["datasource"] = INFINITY
         p["timeFrom"] = "30d"
         p["hideTimeOverride"] = False
-        p["fieldConfig"]["defaults"]["custom"].update({"barAlignment": -1, "lineWidth": 1, "spanNulls": False})
+        # long (Time, coin, value) rows -> one series per coin, named after the coin
+        p["transformations"] = [{"id": "prepareTimeSeries", "options": {"format": "multi"}}]
+        p["fieldConfig"]["defaults"]["displayName"] = "${__field.labels.coin}"
+        # each point is the start of its day, so the bar covers the day that follows it
+        p["fieldConfig"]["defaults"]["custom"].update({"barAlignment": 1, "lineWidth": 1, "spanNulls": False})
         p["fieldConfig"]["defaults"]["decimals"] = 2
         b.add(p, 9, 8)
-    paid_range = "sum by (coin) (mimonade2_pool_payouts_coins_total - mimonade2_pool_payouts_coins_total offset 30d " \
-                 "or mimonade2_pool_payouts_coins_total)"
-    b.add(stat("Paid out, last 30 days", [t(f"{paid_range} * on (coin) group_left {price_by_coin}", "EUR",
-                                            instant=True)],
-               unit="currencyEUR", decimals=2,
-               desc="At current coin prices. Counts from the first payout mimonade2 recorded if that is "
-                    "less than 30 days ago."), 3, 8)
+    paid = stat("Paid out, last 30 days",
+                [payouts_query("", [("total_fiat", "EUR", "number")], group="none")],
+                unit="currencyEUR", decimals=2, desc="All payouts of the last 30 days at current coin prices.")
+    paid["datasource"] = INFINITY
+    b.add(paid, 3, 8)
     b.add(stat("Payouts, last 30 days", [t("sum(mimonade2_pool_payouts_total - mimonade2_pool_payouts_total "
                                            "offset 30d or mimonade2_pool_payouts_total)", instant=True)],
                decimals=0, desc="Number of payout transactions."), 3, 8)

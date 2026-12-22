@@ -27,6 +27,7 @@ HELP = """<b>mimonade2</b> commands  (rigs: names separated by space, or <code>a
 /hide rigs · /unhide rigs – park/restore machines (hidden from view + alerts)
 /autoheal [off|dry_run|on]
 /budget – remaining auto-restarts today
+/refill rigs – refill the daily auto-restart budget
 /power – power per rig and phase
 /profit – revenue / cost / profit
 /events – recent events
@@ -245,7 +246,17 @@ class TelegramBot:
                 b = {a: app.actions.budget_left(r.name, a) for a in ("miner_restart", "soft_reboot", "power_cycle")}
                 rows.append(f"{esc(r.name)}: miner {b['miner_restart']} · soft {b['soft_reboot']} · hard {b['power_cycle']}"
                             + (" (protected)" if r.protected or not r.autoheal else ""))
-            return "Auto-restart budget left today:\n" + "\n".join(rows), None
+            return "Auto-restart budget left today:\n" + "\n".join(rows) + "\n/refill rigs – refill", None
+        if cmd in ("/refill", "/resetbudget") and args:
+            try:
+                names = app.expand_rigs(args)
+            except ValueError as e:
+                return str(e), None
+            rows = []
+            for n in names:
+                b = app.actions.reset_budget(n, by="telegram")
+                rows.append(f"{esc(n)}: miner {b['miner_restart']} · soft {b['soft_reboot']} · hard {b['power_cycle']}")
+            return "🔋 budget refilled:\n" + "\n".join(rows), None
         if cmd == "/power":
             return app.text_power(), None
         if cmd == "/profit":

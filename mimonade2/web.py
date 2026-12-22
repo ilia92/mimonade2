@@ -139,6 +139,15 @@ def _api_budget(app, req):
                                for a in ("miner_restart", "soft_reboot", "power_cycle")} for r in app.cfg.rigs})
 
 
+@route("POST", r"/api/v1/rigs/(?P<rig>[^/]+)/budget/reset", write=True)
+def _api_budget_reset(app, req):
+    try:
+        names = app.expand_rigs([req.params["rig"]])
+    except ValueError as e:
+        return err(404, str(e))
+    return Resp(200, {"ok": True, "budget": {n: app.actions.reset_budget(n, by="api") for n in names}})
+
+
 @route("GET", "/api/v1/economics")
 def _api_eco(app, req):
     return Resp(200, app.economics.snapshot())

@@ -128,16 +128,38 @@ class Actions:
             return "tasmota" if rig.has_plug else None
         return "internal"
 
+    def budget_since(self, rig: str) -> float:
+        """Automatic actions are counted from local midnight, or from the last manual refill today."""
+        try:
+            reset = float(self.app.store.get(f"budget_reset:{rig}", 0) or 0)
+        except (TypeError, ValueError):
+            reset = 0.0
+        return max(day_start(), reset)
+
+    def budget_limit(self, action: str) -> int | None:
+        key = BUDGET_KEY.get(action)
+        return int(self.cfg.autoheal["budget"].get(key, 0)) if key else None
+
     def budget_left(self, rig: str, action: str) -> int | None:
         key = BUDGET_KEY.get(action)
         if not key:
             return None
-        limit = int(self.cfg.autoheal["budget"].get(key, 0))
+        limit = self.budget_limit(action)
+        since = self.budget_since(rig)
         used = 0
         for a, k in BUDGET_KEY.items():
             if k == key:
-                used += self.app.store.count_actions(rig, a, day_start())
+                used += self.app.store.count_actions(rig, a, since)
         return max(0, limit - used)
+
+    def reset_budget(self, rig: str, by: str = "") -> dict:
+        """Refill the rig's daily auto-heal budget: actions before now no longer count (the audit trail stays)."""
+        before = {a: self.budget_left(rig, a) for a in ("miner_restart", "soft_reboot", "power_cycle")}
+        self.app.store.set(f"budget_reset:{rig}", time.time())
+        self.app.store.add_event(rig, "info", "budget",
+                                 "auto-heal budget refilled (%s), was: miner %s · soft %s · hard %s"
+                                 % (by or "manual", before["miner_restart"], before["soft_reboot"], before["power_cycle"]))
+        return {a: self.budget_left(rig, a) for a in before}
 
     def can(self, rig: Rig, action: str, source: str) -> tuple[bool, str]:
         if action not in ALL_ACTIONS:
@@ -152,6 +174,8 @@ class Actions:
         if source in AUTO_SOURCES:
             if rig.protected or not rig.autoheal:
                 return False, "rig is protected / excluded from auto-heal"
+            if rig.autoheal_actions is not None and action not in rig.autoheal_actions:
+                return False, f"{action} is not allowed automatically on this rig (autoheal_actions)"
             left = self.budget_left(rig.name, action)
             if left is not None and left <= 0:
                 return False, f"daily budget for {BUDGET_KEY[action]} exhausted"
@@ -219,7 +243,7 @@ class Actions:
     def _soft(self, rig: Rig, action: str) -> tuple[bool, str]:
         ch = self.channel(rig, action)
         if ch == "ssh":
-            cmd = self.cfg.ssh["commands"][action]
+            cmd = rig.ssh_commands.get(action) or self.cfg.ssh["commands"][action]
             ok, out = ssh.run(rig.ssh_user, rig.ip, rig.ssh_port, cmd, self.cfg.ssh["options"], timeout=60)
             if ok or action != "miner_restart":
                 return ok or action in ("soft_reboot", "shutdown"), f"ssh: {out[-200:]}"
